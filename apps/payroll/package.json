@@ -10,6 +10,8 @@
   "scripts": {
     "payroll": "tsx --env-file-if-exists=../../.env src/cli.ts",
     "e2e": "tsx --env-file-if-exists=../../.env scripts/e2e.ts",
+    "desk": "tsx --env-file-if-exists=../../.env src/desk/main.ts",
+    "desk:setup": "tsx --env-file-if-exists=../../.env scripts/desk-setup.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
