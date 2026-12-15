@@ -2,6 +2,8 @@
 
 Pay a list of people privately from a treasury: amounts and memos are encrypted, and up to 15 payees share one transaction.
 
+Prefer a browser? The [payroll desk](../payroll-desk) runs this whole workflow as a web app (`pnpm --filter @ringstack/payroll desk` + `pnpm --filter @ringstack/payroll-desk dev`).
+
 ```
 payroll.csv ──plan──▶ plan.json (review) ──run──▶ plan.state.json ──audit──▶ audit-<planId>/ (for the accountant)
 ```
@@ -39,6 +41,7 @@ GNhaRndM8JGXUhsfgWXGR7XdcWnioBbuZueyaJ2zsYsD,1250.50,Payroll 2026-11
 - Validates every row, collecting all errors before failing.
 - Checks each payee in the user registry. **Unregistered payees are skipped and listed**: paying them would be a public withdrawal.
 - Batches in CSV order, up to 15 payees per transaction (`--max-per-batch`). The same payee never appears twice in one batch.
+- Memos count against a size budget: each adds a fixed-width encrypted message, so a batch where everyone has a memo holds 13 payees. Every batch stays under the 4096-byte transaction limit, which `run` also checks before sending.
 - Pre-flight notes: treasury balance shortfall, and whether batches can run concurrently (one UTXO per batch; suggests `split`).
 - `plan.json` carries a `planId` hash of its contents. `run` refuses a plan that was edited afterwards.
 

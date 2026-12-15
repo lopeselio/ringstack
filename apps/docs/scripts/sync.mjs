@@ -22,6 +22,7 @@ const PAGES = [
   ["packages/ringd-client/README.md", "reference/ringd-client", "ringd-client", "Webhook types and verification."],
   ["apps/ringd/README.md", "tools/ringd", "ringd", "Self-hosted watcher with signed webhooks and auto-merge."],
   ["apps/payroll/README.md", "tools/payroll", "Private payroll", "Batched private payouts, audit bundles, payee proofs."],
+  ["apps/payroll-desk/README.md", "tools/payroll-desk", "Payroll desk", "The payroll workflow as a web app: plan, run, audit, payslips."],
   ["apps/verifier/README.md", "tools/verifier", "Verifier page", "Check receipts and payment proofs in the browser."],
   ["packages/paywall/README.md", "tools/paywall", "Agent payments (HTTP 402)", "Pay-per-call APIs with private payments."],
   ["apps/agent-mcp/README.md", "tools/agent-mcp", "Agent wallet (MCP)", "A private wallet for AI agents, with spend limits."],

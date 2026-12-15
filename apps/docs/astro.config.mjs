@@ -23,6 +23,7 @@ export default defineConfig({
           items: [
             "tools/ringd",
             "tools/payroll",
+            "tools/payroll-desk",
             "tools/paywall",
             "tools/agent-mcp",
             "tools/verifier",
