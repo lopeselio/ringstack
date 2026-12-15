@@ -113,6 +113,17 @@ export function checkPolicy(
   }
 }
 
+/** The payment went through, but the paid request then failed (network, TLS…). `payment` says what was paid. */
+export class PaidRequestFailed extends Error {
+  override name = "PaidRequestFailed";
+  constructor(
+    readonly payment: SpendRecord,
+    readonly cause: unknown,
+  ) {
+    super(`paid ${payment.signature}, but the paid request failed: ${(cause as Error)?.message ?? String(cause)}`);
+  }
+}
+
 export interface PaidFetchOptions {
   readonly session: RingSession;
   readonly cluster: Cluster;
@@ -175,8 +186,13 @@ export async function paidFetch(input: string | URL, init: RequestInit, opts: Pa
 
   const headers = new Headers(init.headers);
   headers.set(PAYMENT_HEADER, paid.payment.signature);
-  const response = await sendPaid(doFetch, url, { ...init, headers }, opts.indexRetries ?? 4, opts.retryDelayMs ?? 1500);
-  return { response, payment: record };
+  try {
+    const response = await sendPaid(doFetch, url, { ...init, headers }, opts.indexRetries ?? 4, opts.retryDelayMs ?? 1500);
+    return { response, payment: record };
+  } catch (e) {
+    // The money moved: say so, so a caller can retry with the same signature instead of paying again.
+    throw new PaidRequestFailed(record, e);
+  }
 }
 
 /**
