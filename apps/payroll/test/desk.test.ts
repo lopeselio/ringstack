@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseCsvRecords } from "../src/csv.ts";
 import { writeAuditBundle, type Audit } from "../src/audit.ts";
 import { DeskError, forgeFirstAmount, type Desk } from "../src/desk/desk.ts";
-import { deskServer } from "../src/desk/server.ts";
+import { deskServer, isLocal } from "../src/desk/server.ts";
 
 const audit: Audit = {
   manifest: {
@@ -75,9 +75,28 @@ describe("desk API", () => {
     expect(calls).toEqual([["address,amount\n", 3]]);
   });
 
+  it("refuses non-local Host and Origin headers", async () => {
+    const http = await import("node:http");
+    const status = (headers: Record<string, string>, method = "GET") =>
+      new Promise<number>((ok) => {
+        const r = http.request(`${base}/api/info`, { method, headers }, (res) => ok(res.statusCode ?? 0));
+        r.end();
+      });
+    expect(await status({ host: "evil.example:4100" })).toBe(403);
+    expect(await status({ host: "localhost:5180" })).toBe(200);
+    expect(await status({ host: "127.0.0.1", origin: "https://evil.example", "content-type": "application/json" }, "POST")).toBe(403);
+  });
+
   it("serves audit files as downloads", async () => {
     const r = await fetch(`${base}/api/plans/abc/audit/files/payments.csv`);
     expect(r.headers.get("content-disposition")).toBe('attachment; filename="payments.csv"');
     expect(await r.text()).toBe("file payments.csv");
+  });
+});
+
+describe("isLocal", () => {
+  it("accepts loopback hosts and origins only", () => {
+    for (const ok of ["localhost:4100", "127.0.0.1", "[::1]:5180", "http://localhost:5180"]) expect(isLocal(ok)).toBe(true);
+    for (const bad of [undefined, "", "evil.example", "localhost.evil.example:4100", "http://127.0.0.1.nip.io"]) expect(isLocal(bad)).toBe(false);
   });
 });
