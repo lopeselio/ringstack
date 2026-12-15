@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatUnits, preflight, type Plan } from "../src/plan.ts";
+import { MAX_BATCH_WEIGHT, batchPayments, formatUnits, preflight, type Plan, type PlanPayment } from "../src/plan.ts";
 
 const plan = (amount: string, batches: number, skipped = 0): Omit<Plan, "notes"> => ({
   version: 1,
@@ -38,5 +38,20 @@ describe("preflight", () => {
     expect(r.shortfall).toBe(false);
     expect(r.notes.join(" ")).toMatch(/--parts 3/);
     expect(r.notes.join(" ")).toMatch(/2 payee\(s\) are not registered/);
+  });
+});
+
+describe("batch size budget", () => {
+  const pay = (i: number, memo?: string): PlanPayment => ({
+    line: i + 2, recipient: `R${i}`, amount: "1", amountUi: "0.000000001", ...(memo === undefined ? {} : { memo }),
+  });
+  it("keeps all-memo batches at 13 payees", () => {
+    const batches = batchPayments(Array.from({ length: 17 }, (_, i) => pay(i, "Payroll 2026-12")));
+    expect(batches.map((b) => b.payments.length)).toEqual([13, 4]);
+    for (const b of batches) expect(b.payments.length + b.payments.filter((p) => p.memo).length).toBeLessThanOrEqual(MAX_BATCH_WEIGHT);
+  });
+  it("still fills 15 when few payees have memos", () => {
+    const batches = batchPayments(Array.from({ length: 18 }, (_, i) => pay(i, i % 3 === 0 ? "m" : undefined)));
+    expect(batches.map((b) => b.payments.length)).toEqual([15, 3]);
   });
 });
