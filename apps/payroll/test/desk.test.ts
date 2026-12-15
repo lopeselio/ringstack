@@ -19,7 +19,7 @@ const audit: Audit = {
   batches: [{ id: "b001", signature: "sig", slot: "5", receipt: "ringrcpt1:x" }],
   payments: [
     { line: 2, batch: "b001", recipient: "R1", amountUi: "0.000001", amount: "1000", memo: 'Nov, "bonus"', signature: "sig", outputSlot: 1, commitment: "verified" },
-    { line: 3, batch: "b001", recipient: "R2", amountUi: "0.000002", amount: "2000", signature: "sig", outputSlot: 2, commitment: "verified" },
+    { line: 3, batch: "b001", recipient: "R2", amountUi: "0.000002", amount: "2000", memo: "", signature: "sig", outputSlot: 2, commitment: "verified" },
   ],
 };
 
