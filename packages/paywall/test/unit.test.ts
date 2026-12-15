@@ -7,7 +7,7 @@ import { parsePaymentRequest, type PaymentRequest } from "@ringstack/core";
 import { address } from "@solana/kit";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { MemoryNonceStore, Paywall, SpendLedger, SpendRefused, checkPolicy, paywalled, resourceOf } from "../src/index.ts";
+import { MemoryNonceStore, NOT_INDEXED, Paywall, SpendLedger, SpendRefused, checkPolicy, paywalled, resourceOf, sendPaid } from "../src/index.ts";
 
 const RECIPIENT = address("GNhaRndM8JGXUhsfgWXGR7XdcWnioBbuZueyaJ2zsYsD");
 let paywall: Paywall;
@@ -120,5 +120,34 @@ describe("spend policy", () => {
     const reloaded = new SpendLedger(path);
     expect(reloaded.records).toHaveLength(2);
     expect(reloaded.spentOn(new Date().toISOString().slice(0, 10))).toBe(5n);
+  });
+});
+
+describe("sendPaid", () => {
+  const url = new URL("http://api.test/v1/forecast");
+  const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const scripted = (...answers: Response[]) => {
+    let calls = 0;
+    const f = (async () => answers[Math.min(calls++, answers.length - 1)]!) as unknown as typeof fetch;
+    return { f, calls: () => calls };
+  };
+
+  it("retries while the API hasn't indexed the payment, then returns the answer", async () => {
+    const s = scripted(reply(402, { reason: NOT_INDEXED }), reply(402, { reason: NOT_INDEXED }), reply(200, { ok: true }));
+    const res = await sendPaid(s.f, url, {}, 4, 1);
+    expect(res.status).toBe(200);
+    expect(s.calls()).toBe(3);
+  });
+
+  it("returns any other refusal at once", async () => {
+    const s = scripted(reply(402, { reason: "unknown, expired or already redeemed payment request" }), reply(200, {}));
+    expect((await sendPaid(s.f, url, {}, 4, 1)).status).toBe(402);
+    expect(s.calls()).toBe(1);
+  });
+
+  it("stops after the given retries", async () => {
+    const s = scripted(reply(402, { reason: NOT_INDEXED }));
+    expect((await sendPaid(s.f, url, {}, 2, 1)).status).toBe(402);
+    expect(s.calls()).toBe(3);
   });
 });

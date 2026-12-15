@@ -16,6 +16,9 @@ export const REQUEST_HEADER = "ringpay-request";
 export const PAYMENT_HEADER = "ringpay-payment";
 export const SETTLED_HEADER = "ringpay-settled";
 
+/** 402 reason when the payment isn't indexed yet. The API checks this before consuming the nonce, so retrying is safe. */
+export const NOT_INDEXED = "transaction not found (not yet indexed, or wrong cluster)";
+
 export interface PaymentChallenge {
   readonly error: "payment_required";
   /** The `ringpay:` request to pay. Its order id is the nonce. */
