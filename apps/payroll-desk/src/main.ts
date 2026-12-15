@@ -46,8 +46,15 @@ function button(label: string, onClick: (b: HTMLButtonElement) => void | Promise
   const b = h("button", { type: "button", ...(cls ? { class: cls } : {}) }, label);
   b.addEventListener("click", async () => {
     b.disabled = true;
+    // Any failure shows next to the button's row; handlers that render their own errors catch first.
+    const anchor = b.closest(".row") ?? b;
+    if (anchor.nextElementSibling?.classList.contains("action-error")) anchor.nextElementSibling.remove();
     try {
       await onClick(b);
+    } catch (e) {
+      const line = errorLine((e as Error).message);
+      line.classList.add("action-error");
+      anchor.after(line);
     } finally {
       b.disabled = false;
     }
@@ -69,6 +76,15 @@ let info: Info | undefined;
 const nameOf = (address: string) => info?.team.find((m) => m.address === address)?.name;
 const LAST_PLAN = "payroll-desk.plan";
 const lastPlan = () => localStorage.getItem(LAST_PLAN) ?? undefined;
+/** The plan to show: the one asked for, else the last one opened, else the newest, but only if the desk still has it. */
+async function choosePlan(id: string | undefined): Promise<{ id?: string; plans: PlanSummary[] }> {
+  const plans = await api<PlanSummary[]>("/plans");
+  const known = (x: string | undefined) => (x !== undefined && plans.some((p) => p.planId === x) ? x : undefined);
+  const chosen = known(id) ?? known(lastPlan()) ?? plans[0]?.planId;
+  if (chosen === undefined) localStorage.removeItem(LAST_PLAN);
+  else localStorage.setItem(LAST_PLAN, chosen);
+  return chosen === undefined ? { plans } : { id: chosen, plans };
+}
 let poll: ReturnType<typeof setTimeout> | undefined;
 
 function page(title: string, lede: string, ...children: Child[]) {
@@ -83,7 +99,7 @@ function markSteps(step: string, done: Partial<Record<string, boolean>> = {}) {
     if (s === step) a.setAttribute("aria-current", "step");
     else a.removeAttribute("aria-current");
     a.classList.toggle("done", done[s] === true);
-    if ((s === "run" || s === "audit") && lastPlan()) a.href = `#${s}/${lastPlan()}`;
+    if (s === "run" || s === "audit") a.href = lastPlan() ? `#${s}/${lastPlan()}` : `#${s}`;
   }
 }
 
@@ -210,14 +226,13 @@ function batchStrip(b: Batch, s?: BatchState): HTMLElement {
 // ---- 3. Run -----------------------------------------------------------------------------------------------
 
 async function runView(id?: string) {
-  const plans = await api<PlanSummary[]>("/plans");
-  id ??= lastPlan() ?? plans[0]?.planId;
+  const { id: chosen, plans } = await choosePlan(id);
+  id = chosen;
   if (!id) {
     markSteps("run");
     page("Run", "Plan a payroll first.", h("a", { class: "button", href: "#payroll" }, "Go to payroll"));
     return;
   }
-  localStorage.setItem(LAST_PLAN, id);
   const pick = h("select", { "aria-label": "Plan" }, ...plans.map((p) =>
     h("option", { value: p.planId, ...(p.planId === id ? { selected: "" } : {}) }, `Plan ${p.planId} · ${p.totals.payees} payees · ${sol(p.totals.amount)} SOL`)));
   pick.addEventListener("change", () => (location.hash = `#run/${pick.value}`));
@@ -269,7 +284,7 @@ async function runView(id?: string) {
 // ---- 4. Audit ---------------------------------------------------------------------------------------------
 
 async function auditView(id?: string) {
-  id ??= lastPlan();
+  id = (await choosePlan(id)).id;
   markSteps("audit", { treasury: true, payroll: true, run: true });
   if (!id) return page("Audit", "Run a payroll first.", h("a", { class: "button", href: "#payroll" }, "Go to payroll"));
   const st = await api<PlanStatus>(`/plans/${id}`);
