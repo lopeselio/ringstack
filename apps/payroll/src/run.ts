@@ -117,7 +117,10 @@ export async function runPlan(opts: RunOptions): Promise<RunState> {
     }
   }
 
+  const triedHere = new Map<string, number>();
+
   async function runBatch(batch: PlanBatch, inputs: WalletEntry[]): Promise<void> {
+    triedHere.set(batch.id, (triedHere.get(batch.id) ?? 0) + 1);
     const attempts = (state.batches[batch.id]?.attempts ?? 0) + 1;
     save(updateBatch(state, batch.id, { attempts }));
     log("batch sending", { batch: batch.id, payees: batch.payments.length, total: batch.total, inputs: inputs.length });
@@ -151,12 +154,14 @@ export async function runPlan(opts: RunOptions): Promise<RunState> {
   for (;;) {
     const pending = plan.batches.filter((b) => state.batches[b.id]?.status === "pending");
     if (pending.length === 0) break;
-    // Every send counts, including ones that were rejected after being recorded and then expired,
-    // so a batch the cluster keeps refusing stops here instead of being retried forever.
+    // Every attempt in this run counts, including sends that were rejected after being recorded and then
+    // expired, so a batch the cluster keeps refusing stops here instead of being retried forever. Counted
+    // per run: after fixing the cause (fees, RPC), running again gets fresh attempts.
     for (const b of pending) {
-      const s = state.batches[b.id]!;
-      if (s.attempts >= maxAttempts) {
-        throw new Error(`batch ${b.id} was sent ${s.attempts} times without landing; last error: ${s.lastError ?? "unknown"}`);
+      const tries = triedHere.get(b.id) ?? 0;
+      if (tries >= maxAttempts) {
+        const last = state.batches[b.id]!.lastError ?? "unknown";
+        throw new Error(`batch ${b.id} failed ${tries} times in this run without landing; last error: ${last}`);
       }
     }
     if (opts.stopAfter !== undefined && confirmedHere >= opts.stopAfter) break;
@@ -196,8 +201,9 @@ export async function runPlan(opts: RunOptions): Promise<RunState> {
       log("batch failed", { batch: id, attempt: b.attempts, error: err });
       // Submitted batches are left for reconcile; failures before signing go back to pending.
       save(updateBatch(state, id, { lastError: err }));
-      if (b.attempts >= maxAttempts && b.status === "pending") {
-        throw new Error(`batch ${id} failed ${b.attempts} times; last error: ${err}`);
+      const tries = triedHere.get(id) ?? 0;
+      if (tries >= maxAttempts && b.status === "pending") {
+        throw new Error(`batch ${id} failed ${tries} times in this run; last error: ${err}`);
       }
     }
     await reconcile();
