@@ -101,7 +101,14 @@ export async function runPlan(opts: RunOptions): Promise<RunState> {
           break;
         }
         if (r.kind === "expired") {
-          save(updateBatch(state, id, { status: "pending", lastError: "previous attempt expired without landing" }));
+          // Keep the send's own error, if one was recorded: it says why the attempt never landed.
+          const cause = b.lastError?.replace(/ \(then expired without landing\)$/, "");
+          save(
+            updateBatch(state, id, {
+              status: "pending",
+              lastError: cause ? `${cause} (then expired without landing)` : "previous attempt expired without landing",
+            }),
+          );
           log("batch attempt expired; will retry", { batch: id, signature: b.signature });
           break;
         }
@@ -188,7 +195,7 @@ export async function runPlan(opts: RunOptions): Promise<RunState> {
       const b = state.batches[id]!;
       log("batch failed", { batch: id, attempt: b.attempts, error: err });
       // Submitted batches are left for reconcile; failures before signing go back to pending.
-      if (b.status === "pending") save(updateBatch(state, id, { lastError: err }));
+      save(updateBatch(state, id, { lastError: err }));
       if (b.attempts >= maxAttempts && b.status === "pending") {
         throw new Error(`batch ${id} failed ${b.attempts} times; last error: ${err}`);
       }
