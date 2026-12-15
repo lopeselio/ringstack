@@ -17,7 +17,7 @@ import {
 } from "@ringstack/core";
 import { address, type Address, type Signature } from "@solana/kit";
 
-import type { Plan, PlanBatch } from "./plan.ts";
+import { maxInputsFor, type Plan, type PlanBatch } from "./plan.ts";
 import { loadRunState, resolveSubmitted, saveRunState, updateBatch, type RunState } from "./state.ts";
 
 export type Log = (msg: string, fields?: Record<string, unknown>) => void;
@@ -41,13 +41,13 @@ export class CrashSimulated extends Error {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Pick UTXOs (largest first) covering `amount` from `available`, removing them. */
-export function assignInputs(available: WalletEntry[], amount: bigint): WalletEntry[] | undefined {
+/** Pick at most `max` UTXOs (largest first) covering `amount` from `available`, removing them. */
+export function assignInputs(available: WalletEntry[], amount: bigint, max = MAX_MEMO_TRANSFER_INPUTS): WalletEntry[] | undefined {
   const picked: WalletEntry[] = [];
   let total = 0n;
   for (const e of [...available]) {
     if (total >= amount) break;
-    if (picked.length === MAX_MEMO_TRANSFER_INPUTS) return undefined;
+    if (picked.length === max) return undefined;
     picked.push(e);
     total += e.utxo.amount;
   }
@@ -172,14 +172,15 @@ export async function runPlan(opts: RunOptions): Promise<RunState> {
     for (const batch of pending) {
       if (round.length >= concurrency) break;
       if (opts.stopAfter !== undefined && confirmedHere + round.length >= opts.stopAfter) break;
-      const inputs = assignInputs(available, BigInt(batch.total));
+      // Fewer inputs for bigger batches: each one adds to the transaction's size.
+      const inputs = assignInputs(available, BigInt(batch.total), maxInputsFor(batch));
       if (inputs !== undefined) round.push({ batch, inputs });
     }
     if (round.length === 0) {
       const have = spendableUtxos(session.wallet, mint as Address).reduce((s, e) => s + e.utxo.amount, 0n);
       throw new Error(
         `treasury cannot fund batch ${pending[0]!.id} (needs ${pending[0]!.total}, spendable ${have}, ` +
-          `at most ${MAX_MEMO_TRANSFER_INPUTS} inputs per batch); deposit, or merge if the balance is fragmented`,
+          `at most ${maxInputsFor(pending[0]!)} notes for this batch to fit in one transaction); deposit, or merge if the balance is fragmented`,
       );
     }
 
