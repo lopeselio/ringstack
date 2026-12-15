@@ -7,7 +7,14 @@
  * UTXO still completes, just one batch at a time; `payroll split` first to run
  * batches concurrently.
  */
-import { MAX_MEMO_TRANSFER_INPUTS, encodeMemo, spendableUtxos, type RingSession, type WalletEntry } from "@ringstack/core";
+import {
+  MAX_MEMO_TRANSFER_INPUTS,
+  TransactionTooLargeError,
+  encodeMemo,
+  spendableUtxos,
+  type RingSession,
+  type WalletEntry,
+} from "@ringstack/core";
 import { address, type Address, type Signature } from "@solana/kit";
 
 import type { Plan, PlanBatch } from "./plan.ts";
@@ -137,6 +144,14 @@ export async function runPlan(opts: RunOptions): Promise<RunState> {
   for (;;) {
     const pending = plan.batches.filter((b) => state.batches[b.id]?.status === "pending");
     if (pending.length === 0) break;
+    // Every send counts, including ones that were rejected after being recorded and then expired,
+    // so a batch the cluster keeps refusing stops here instead of being retried forever.
+    for (const b of pending) {
+      const s = state.batches[b.id]!;
+      if (s.attempts >= maxAttempts) {
+        throw new Error(`batch ${b.id} was sent ${s.attempts} times without landing; last error: ${s.lastError ?? "unknown"}`);
+      }
+    }
     if (opts.stopAfter !== undefined && confirmedHere >= opts.stopAfter) break;
 
     await session.sync();
@@ -164,6 +179,11 @@ export async function runPlan(opts: RunOptions): Promise<RunState> {
         continue;
       }
       if (res.reason instanceof CrashSimulated) throw res.reason;
+      if (res.reason instanceof TransactionTooLargeError) {
+        // Not sent and never sendable as planned: re-plan with smaller batches.
+        save(updateBatch(state, id, { lastError: res.reason.message }));
+        throw new Error(`batch ${id} doesn't fit in one transaction (${res.reason.bytes} bytes); plan again with fewer payees per batch`);
+      }
       const err = (res.reason as Error).message;
       const b = state.batches[id]!;
       log("batch failed", { batch: id, attempt: b.attempts, error: err });
