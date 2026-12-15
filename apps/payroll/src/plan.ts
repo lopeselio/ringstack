@@ -107,6 +107,10 @@ export function estimateBatchBytes(payees: number, memos: number, inputs: number
   return base + 67 * memos + 66 * (inputSlots - 1);
 }
 
+/** The estimate is within a few bytes of devnet; batches keep this much spare so a near miss still sends. */
+export const SIZE_MARGIN = 16;
+const BATCH_BYTES = MAX_TRANSACTION_BYTES - SIZE_MARGIN;
+
 /** Inputs every planned batch must have room for; the run may spend more where a batch is small enough. */
 export const PLANNED_INPUTS = 4;
 
@@ -114,12 +118,12 @@ export const PLANNED_INPUTS = 4;
 export function maxInputsFor(batch: { payments: readonly { memo?: string }[] }): number {
   const memos = batch.payments.filter((p) => p.memo !== undefined).length;
   let k = 0;
-  while (k < MAX_MEMO_TRANSFER_INPUTS && estimateBatchBytes(batch.payments.length, memos, k + 1) <= MAX_TRANSACTION_BYTES) k++;
+  while (k < MAX_MEMO_TRANSFER_INPUTS && estimateBatchBytes(batch.payments.length, memos, k + 1) <= BATCH_BYTES) k++;
   return k;
 }
 
 const fits = (g: readonly PlanPayment[]) =>
-  estimateBatchBytes(g.length, g.filter((p) => p.memo !== undefined).length, PLANNED_INPUTS) <= MAX_TRANSACTION_BYTES;
+  estimateBatchBytes(g.length, g.filter((p) => p.memo !== undefined).length, PLANNED_INPUTS) <= BATCH_BYTES;
 
 /**
  * First-fit batching in CSV order: each payment goes into the first batch

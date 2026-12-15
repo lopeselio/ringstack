@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PLANNED_INPUTS, batchPayments, estimateBatchBytes, maxInputsFor, formatUnits, preflight, type Plan, type PlanPayment } from "../src/plan.ts";
+import { PLANNED_INPUTS, SIZE_MARGIN, batchPayments, estimateBatchBytes, maxInputsFor, formatUnits, preflight, type Plan, type PlanPayment } from "../src/plan.ts";
 
 const plan = (amount: string, batches: number, skipped = 0): Omit<Plan, "notes"> => ({
   version: 1,
@@ -62,6 +62,13 @@ describe("batch size", () => {
   it("still fills 15 when few payees have memos", () => {
     const batches = batchPayments(Array.from({ length: 18 }, (_, i) => pay(i, i % 3 === 0 ? "m" : undefined)));
     expect(batches.map((b) => b.payments.length)).toEqual([15, 3]);
+  });
+  it("keeps a margin below the limit for every batch it allows", () => {
+    for (let p = 1; p <= 15; p++)
+      for (let m = 0; m <= p; m++) {
+        const k = maxInputsFor({ payments: Array.from({ length: p }, (_, i) => (i < m ? { memo: "m" } : {})) });
+        if (k > 0) expect(estimateBatchBytes(p, m, k)).toBeLessThanOrEqual(4096 - SIZE_MARGIN);
+      }
   });
   it("lets small batches spend up to 8 notes", () => {
     expect(maxInputsFor({ payments: [{}, {}] })).toBe(8);
