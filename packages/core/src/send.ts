@@ -32,6 +32,8 @@ export interface SignedTransactionInfo {
   readonly signature: Signature;
   /** The transaction cannot land after this block height. */
   readonly lastValidBlockHeight: bigint;
+  /** Serialized size; at most `MAX_TRANSACTION_BYTES`. */
+  readonly bytes: number;
 }
 
 export interface SendHooks {
@@ -53,12 +55,18 @@ export class TransactionTooLargeError extends Error {
   }
 }
 
-/** Throws `TransactionTooLargeError` for a signed transaction the cluster would reject for its size. */
-export function assertTransactionFits(signed: Transaction): void {
+/** Serialized size of a signed transaction, in bytes. */
+export function transactionBytes(signed: Transaction): number {
   // Base64 length → raw bytes, minus padding.
   const b64 = getBase64EncodedWireTransaction(signed);
-  const bytes = (b64.length * 3) / 4 - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+  return (b64.length * 3) / 4 - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+}
+
+/** Throws `TransactionTooLargeError` for a signed transaction the cluster would reject for its size; returns its size. */
+export function assertTransactionFits(signed: Transaction): number {
+  const bytes = transactionBytes(signed);
   if (bytes > MAX_TRANSACTION_BYTES) throw new TransactionTooLargeError(bytes);
+  return bytes;
 }
 
 export interface SendOptions {
@@ -94,8 +102,8 @@ export function sendAndConfirmFactory(
     assertIsTransactionWithBlockhashLifetime(signed);
     const signature = getSignatureFromTransaction(signed);
     // Before beforeSend: a transaction that can never be accepted must not be recorded as sent.
-    assertTransactionFits(signed);
-    await hooks.beforeSend?.({ signature, lastValidBlockHeight: lifetime.lastValidBlockHeight });
+    const bytes = assertTransactionFits(signed);
+    await hooks.beforeSend?.({ signature, lastValidBlockHeight: lifetime.lastValidBlockHeight, bytes });
     await send(signed, { commitment: "confirmed" });
     const slot = await client.confirmTransaction(signature);
     return { signature, slot };
