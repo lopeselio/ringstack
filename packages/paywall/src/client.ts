@@ -14,7 +14,7 @@ import {
 } from "@ringstack/core";
 import type { Cluster } from "@ringstack/core/receipt";
 
-import { PAYMENT_HEADER, REQUEST_HEADER, type PaymentChallenge } from "./protocol.ts";
+import { NOT_INDEXED, PAYMENT_HEADER, REQUEST_HEADER, type PaymentChallenge } from "./protocol.ts";
 
 export interface SpendPolicy {
   /** Most an agent pays for one call, in base units of SOL. */
@@ -81,6 +81,13 @@ export class SpendRefused extends Error {
   }
 }
 
+/** Base units of SOL as a decimal string ("0.0005"). */
+const sol = (base: bigint): string => {
+  const s = base.toString().padStart(10, "0");
+  const frac = s.slice(-9).replace(/0+$/, "");
+  return `${s.slice(0, -9)}${frac ? `.${frac}` : ""}`;
+};
+
 /** Throws `SpendRefused` if paying `amount` to `request` from `url` breaks the policy. */
 export function checkPolicy(
   policy: SpendPolicy,
@@ -98,11 +105,11 @@ export function checkPolicy(
   }
   if (request.mint !== SOL_MINT) throw new SpendRefused("NOT_SOL", "budgets are in SOL; this request is for another asset");
   if (amount > policy.maxPerCall) {
-    throw new SpendRefused("OVER_PER_CALL", `price ${amount} exceeds the per-call limit ${policy.maxPerCall}`);
+    throw new SpendRefused("OVER_PER_CALL", `price ${sol(amount)} SOL exceeds the per-call limit of ${sol(policy.maxPerCall)} SOL`);
   }
   const spent = ledger.spentOn(now.toISOString().slice(0, 10));
   if (spent + amount > policy.dailyBudget) {
-    throw new SpendRefused("OVER_DAILY_BUDGET", `paying ${amount} would exceed today's budget (${spent} of ${policy.dailyBudget} spent)`);
+    throw new SpendRefused("OVER_DAILY_BUDGET", `paying ${sol(amount)} SOL would exceed today's budget (${sol(spent)} of ${sol(policy.dailyBudget)} SOL spent)`);
   }
 }
 
@@ -112,6 +119,9 @@ export interface PaidFetchOptions {
   readonly policy: SpendPolicy;
   readonly ledger: SpendLedger;
   readonly fetch?: typeof fetch;
+  /** Retries of the paid request while the API hasn't indexed the payment yet (default 4, 1.5 s apart). */
+  readonly indexRetries?: number;
+  readonly retryDelayMs?: number;
 }
 
 export interface PaidFetchResult {
@@ -165,6 +175,32 @@ export async function paidFetch(input: string | URL, init: RequestInit, opts: Pa
 
   const headers = new Headers(init.headers);
   headers.set(PAYMENT_HEADER, paid.payment.signature);
-  const response = await doFetch(url, { ...init, headers });
+  const response = await sendPaid(doFetch, url, { ...init, headers }, opts.indexRetries ?? 4, opts.retryDelayMs ?? 1500);
   return { response, payment: record };
+}
+
+/**
+ * Send the paid request, again while the API answers that it hasn't indexed the payment yet. The API
+ * looks the transaction up before it consumes the nonce, so these retries can't redeem a payment twice;
+ * any other answer is returned as is.
+ */
+export async function sendPaid(
+  doFetch: typeof fetch,
+  url: URL,
+  init: RequestInit,
+  retries: number,
+  delayMs: number,
+): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const response = await doFetch(url, init);
+    if (response.status !== 402 || attempt >= retries) return response;
+    let reason: string | undefined;
+    try {
+      reason = ((await response.clone().json()) as PaymentChallenge).reason;
+    } catch {
+      return response;
+    }
+    if (reason !== NOT_INDEXED) return response;
+    await new Promise((r) => setTimeout(r, delayMs));
+  }
 }

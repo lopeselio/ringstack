@@ -24,7 +24,7 @@ import {
 import type { Cluster } from "@ringstack/core/receipt";
 import type { Address, Signature } from "@solana/kit";
 
-import { PAYMENT_HEADER, REQUEST_HEADER, SETTLED_HEADER, type PaymentChallenge } from "./protocol.ts";
+import { NOT_INDEXED, PAYMENT_HEADER, REQUEST_HEADER, SETTLED_HEADER, type PaymentChallenge } from "./protocol.ts";
 
 const NONCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
@@ -144,7 +144,7 @@ export class Paywall {
     try {
       tx = await fetchShieldedTransaction(this.#c.client, signature as Signature);
     } catch {
-      throw new PaywallError("transaction not found (not yet indexed, or wrong cluster)");
+      throw new PaywallError(NOT_INDEXED);
     }
     let paid;
     try {
