@@ -1,3 +1,4 @@
+import { redactApiKey } from "./redact.ts";
 import "@fontsource/instrument-sans/400.css";
 import "@fontsource/instrument-sans/600.css";
 import "@fontsource/martian-mono/400.css";
@@ -137,12 +138,12 @@ function renderSlip(r: VerifyResult, you: Address | undefined): HTMLElement {
     ),
     r.registryError === undefined
       ? undefined
-      : h("p", { class: "footer" }, `Couldn't read the address registry (${r.registryError}).`),
+      : h("p", { class: "footer" }, `Couldn't read the address registry (${redactApiKey(r.registryError)}).`),
   );
 }
 
 function showError(message: string) {
-  result.replaceChildren(h("p", { class: "error", role: "alert" }, message));
+  result.replaceChildren(h("p", { class: "error", role: "alert" }, redactApiKey(message)));
 }
 
 async function check(link: string, owner: string) {

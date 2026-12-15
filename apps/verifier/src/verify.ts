@@ -3,6 +3,7 @@
  * each output's owner in the user registry → re-open with those addresses so
  * their commitments are recomputed. See spec/receipt.md.
  */
+import { redactApiKey } from "./redact.ts";
 import {
   SOL_MINT,
   ShieldedKeypair,
@@ -65,12 +66,19 @@ export function endpointsFor(cluster: Cluster, params: URLSearchParams, apiKey =
   if (rpc === undefined) {
     throw new VerifyError(`Receipts for ${cluster} can't be checked yet. Helius Privacy runs on devnet only.`);
   }
+  // The SDK finds the indexer on the RPC host only for Helius (`/v1/spr`); any other RPC needs ?indexer= too.
+  if (indexer === undefined && !isHeliusRpc(rpc)) {
+    throw new VerifyError("With ?rpc= pointing at a non-Helius RPC, pass ?indexer= as well.");
+  }
   return { rpcUrl: rpc, ...(indexer === undefined ? {} : { indexerUrl: indexer }) };
 }
 
-/** Error text from the SDK with any `api-key=` value masked, so a failure never shows the key. */
-function scrub(message: string): string {
-  return message.replace(/api-key=[^&\s"']+/g, "api-key=redacted");
+function isHeliusRpc(url: string): boolean {
+  try {
+    return new URL(url).hostname.endsWith("helius-rpc.com");
+  } catch {
+    return false;
+  }
 }
 
 /** Where the transaction was looked up, for error messages: never the API key. */
@@ -128,7 +136,7 @@ export async function verifyReceipt(
     tx = await fetchShieldedTransaction(client, receipt.signature);
   } catch (e) {
     throw new VerifyError(
-      `Couldn't load the transaction from ${indexerLabel(endpoints)}: ${scrub((e as Error).message)}`,
+      `Couldn't load the transaction from ${indexerLabel(endpoints)}: ${redactApiKey((e as Error).message)}`,
     );
   }
 
@@ -150,7 +158,7 @@ export async function verifyReceipt(
       if (owner !== undefined) ownerByKey.set(viewingKeyIndex(o.recipientViewingKey), owner);
     }
   } catch (e) {
-    registryError = (e as Error).message;
+    registryError = redactApiKey((e as Error).message);
   }
 
   const known: ShieldedAddress[] = [];
@@ -252,7 +260,7 @@ export async function verifyProofLink(
   try {
     tx = await fetchShieldedTransaction(client, proof.signature);
   } catch (e) {
-    throw new VerifyError(`Couldn't load the transaction from ${indexerLabel(endpoints)}: ${scrub((e as Error).message)}`);
+    throw new VerifyError(`Couldn't load the transaction from ${indexerLabel(endpoints)}: ${redactApiKey((e as Error).message)}`);
   }
 
   let verified: VerifiedPayment;
