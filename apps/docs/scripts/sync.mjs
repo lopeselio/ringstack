@@ -26,6 +26,7 @@ const PAGES = [
   ["apps/verifier/README.md", "tools/verifier", "Verifier page", "Check receipts and payment proofs in the browser."],
   ["packages/paywall/README.md", "tools/paywall", "Agent payments (HTTP 402)", "Pay-per-call APIs with private payments."],
   ["apps/agent-mcp/README.md", "tools/agent-mcp", "Agent wallet (MCP)", "A private wallet for AI agents, with spend limits."],
+  ["apps/agent-console/README.md", "tools/agent-console", "Agent console", "Watch an agent pay for an API call privately, and see what it gets back."],
   ["apps/paywall-demo/README.md", "tools/paywall-demo", "Paid API demo", "A pay-per-call forecast API behind the paywall."],
   ["packages/leakscan/README.md", "tools/leakscan", "Leak analyzer", "Score how linkable public pool activity is."],
   ["apps/leaks/README.md", "tools/leak-report", "Pool leak report", "The daily aggregate report, and how it's built."],

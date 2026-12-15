@@ -10,6 +10,15 @@ An MCP server that gives an AI agent a **private wallet for paying APIs**. When 
 | `paid_fetch` | HTTP request; pays a RingPay 402 challenge within the policy and retries. Returns status, what was paid, and the body |
 | `spending` | The spend ledger |
 
+## Watch it in a browser
+
+The [agent console](../agent-console) runs these tools behind a web page: ask a paid API, then see the 402, the limit check, the private payment, the retry, the answer, and the exact tool result a model receives.
+
+```bash
+AGENT_KEYPAIR=.devnet/agent.json ZOLANA_NETWORK=devnet pnpm --filter @ringstack/agent-mcp console   # API on :4200
+pnpm --filter @ringstack/agent-console dev                                                          # UI on :5181
+```
+
 ## Configure
 
 | Variable | Default | |

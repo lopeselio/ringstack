@@ -26,6 +26,7 @@ export default defineConfig({
             "tools/payroll-desk",
             "tools/paywall",
             "tools/agent-mcp",
+            "tools/agent-console",
             "tools/verifier",
             "tools/checkout-demo",
             "tools/paywall-demo",
