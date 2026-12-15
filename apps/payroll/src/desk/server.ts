@@ -43,6 +43,19 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   }
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Host (or Origin) names only this machine: a DNS-rebound page carries its own hostname and is refused. */
+export function isLocal(hostOrOrigin: string | undefined): boolean {
+  if (!hostOrOrigin) return false;
+  try {
+    const u = new URL(hostOrOrigin.includes("://") ? hostOrOrigin : `http://${hostOrOrigin}`);
+    return LOCAL_HOSTS.has(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
 type Handler = (m: string[], body: () => Promise<Record<string, unknown>>) => unknown;
 
 export function deskServer(desk: Desk): Server {
@@ -94,6 +107,12 @@ export function deskServer(desk: Desk): Server {
     // Downloads are plain files, not JSON.
     const file = /^\/api\/plans\/([^/]+)\/audit\/files\/([^/]+)$/.exec(url.pathname);
     try {
+      // The desk acts with the treasury key: answer only requests addressed to this machine, and
+      // state changes only from local pages (DNS rebinding, cross-site forms).
+      if (!isLocal(req.headers.host)) throw new DeskError("the desk only answers on localhost", 403);
+      if (req.method !== "GET" && req.headers.origin !== undefined && !isLocal(req.headers.origin)) {
+        throw new DeskError("cross-origin requests are refused", 403);
+      }
       if (file && req.method === "GET") {
         const body = desk.auditFile(file[1]!, file[2]!);
         res.writeHead(200, {
