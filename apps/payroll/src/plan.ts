@@ -175,3 +175,38 @@ export function loadPlan(text: string): Plan {
   if (planId(body) !== id) throw new PlanError("plan.json was modified after planning (planId mismatch); re-run plan");
   return plan;
 }
+
+/** `base` base units as a UI amount with `decimals` places, trailing zeros dropped. */
+export function formatUnits(base: string | bigint, decimals: number): string {
+  const s = BigInt(base).toString().padStart(decimals + 1, "0");
+  const whole = s.slice(0, s.length - decimals);
+  const frac = s.slice(s.length - decimals).replace(/0+$/, "");
+  return frac ? `${whole}.${frac}` : whole;
+}
+
+export interface Preflight {
+  readonly notes: string[];
+  /** The treasury can't cover the plan; running would fail partway. */
+  readonly shortfall: boolean;
+}
+
+/** Pre-flight findings for a plan against the treasury's spendable UTXOs (amounts in base units). */
+export function preflight(plan: Omit<Plan, "notes">, utxoAmounts: readonly bigint[]): Preflight {
+  const ui = (v: bigint) => formatUnits(v, plan.decimals);
+  const notes: string[] = [];
+  const balance = utxoAmounts.reduce((s, a) => s + a, 0n);
+  const total = BigInt(plan.totals.amount);
+  if (balance < total) {
+    notes.push(`Treasury holds ${ui(balance)}, the plan pays ${ui(total)}: deposit ${ui(total - balance)} more before running.`);
+  }
+  if (plan.batches.length > 1 && utxoAmounts.length < plan.batches.length) {
+    notes.push(
+      `Treasury has ${utxoAmounts.length} spendable UTXO(s) for ${plan.batches.length} batches, so batches will run one after another. ` +
+        `To run them concurrently: payroll split --keypair <treasury> --parts ${plan.batches.length}`,
+    );
+  }
+  if (plan.skipped.length > 0) {
+    notes.push(`${plan.skipped.length} payee(s) are not registered for private payments and were skipped.`);
+  }
+  return { notes, shortfall: balance < total };
+}
