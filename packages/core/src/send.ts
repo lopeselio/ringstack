@@ -2,6 +2,7 @@ import {
   appendTransactionMessageInstructions,
   assertIsTransactionWithBlockhashLifetime,
   createTransactionMessage,
+  getBase64EncodedWireTransaction,
   getSignatureFromTransaction,
   pipe,
   sendTransactionWithoutConfirmingFactory,
@@ -41,6 +42,25 @@ export interface SendHooks {
   readonly beforeSend?: (info: SignedTransactionInfo) => void | Promise<void>;
 }
 
+/** Largest serialized transaction the cluster accepts (the RPC rejects anything over this before it lands). */
+export const MAX_TRANSACTION_BYTES = 4096;
+
+/** The signed transaction is over `MAX_TRANSACTION_BYTES`. It was not sent, and sending it again can't help. */
+export class TransactionTooLargeError extends Error {
+  override name = "TransactionTooLargeError";
+  constructor(readonly bytes: number) {
+    super(`transaction is ${bytes} bytes, over the ${MAX_TRANSACTION_BYTES}-byte limit; it was not sent`);
+  }
+}
+
+/** Throws `TransactionTooLargeError` for a signed transaction the cluster would reject for its size. */
+export function assertTransactionFits(signed: Transaction): void {
+  // Base64 length → raw bytes, minus padding.
+  const b64 = getBase64EncodedWireTransaction(signed);
+  const bytes = (b64.length * 3) / 4 - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+  if (bytes > MAX_TRANSACTION_BYTES) throw new TransactionTooLargeError(bytes);
+}
+
 export interface SendOptions {
   readonly computeUnitLimit?: number;
 }
@@ -73,6 +93,8 @@ export function sendAndConfirmFactory(
     );
     assertIsTransactionWithBlockhashLifetime(signed);
     const signature = getSignatureFromTransaction(signed);
+    // Before beforeSend: a transaction that can never be accepted must not be recorded as sent.
+    assertTransactionFits(signed);
     await hooks.beforeSend?.({ signature, lastValidBlockHeight: lifetime.lastValidBlockHeight });
     await send(signed, { commitment: "confirmed" });
     const slot = await client.confirmTransaction(signature);
@@ -90,6 +112,7 @@ export async function submitTransaction(
   transaction: Transaction,
 ): Promise<ConfirmedTransaction> {
   const signed = await signTransactionWithSigners(signers, transaction);
+  assertTransactionFits(signed);
   await sendTransactionWithoutConfirmingFactory({ rpc: client.solanaRpc })(signed, { commitment: "confirmed" });
   const signature = getSignatureFromTransaction(signed);
   const slot = await client.confirmTransaction(signature);
