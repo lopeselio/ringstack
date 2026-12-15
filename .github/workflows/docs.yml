@@ -46,7 +46,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @ringstack/docs build
+      # Devnet's indexer is behind Helius's gateway, so the static verifier carries a key.
+      # VERIFIER_HELIUS_API_KEY is a separate devnet key that Helius only accepts from lopeselio.github.io.
       - run: pnpm --filter @ringstack/verifier build
+        env:
+          VITE_HELIUS_API_KEY: ${{ secrets.VERIFIER_HELIUS_API_KEY }}
       # The verifier's build uses relative asset paths, so it works from /verify/.
       - run: cp -R apps/verifier/dist apps/docs/dist/verify
       # Leak report: rescan devnet incrementally from yesterday's event cache.
