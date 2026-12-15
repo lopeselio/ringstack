@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Payroll desk</title>
+    <meta name="description" content="Run a private payroll from one treasury on Helius Privacy Rings." />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="rail">
+        <p class="brand">Payroll desk</p>
+        <p class="net" id="net">connecting…</p>
+        <nav aria-label="Steps">
+          <ol class="steps" id="steps">
+            <li><a href="#treasury" data-step="treasury">Treasury</a></li>
+            <li><a href="#payroll" data-step="payroll">Payroll</a></li>
+            <li><a href="#run" data-step="run">Run</a></li>
+            <li><a href="#audit" data-step="audit">Audit</a></li>
+            <li><a href="#payslips" data-step="payslips">Payslips</a></li>
+          </ol>
+        </nav>
+        <p class="rail-note">Amounts and memos are encrypted onchain. Who is paid is visible; how much is not.</p>
+      </aside>
+      <main class="main" id="main" tabindex="-1"></main>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
