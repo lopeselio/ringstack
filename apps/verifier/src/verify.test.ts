@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { redactApiKey } from "./redact.ts";
 import { VerifyError, endpointsFor, verifyReceipt } from "./verify.ts";
 
 describe("endpointsFor", () => {
@@ -29,6 +30,13 @@ describe("endpointsFor", () => {
     });
   });
 
+  it("asks for ?indexer= when ?rpc= is not a Helius RPC", () => {
+    expect(() => endpointsFor("devnet", new URLSearchParams({ rpc: "https://api.devnet.solana.com" }), "k3y")).toThrow(/\?indexer=/);
+    expect(endpointsFor("devnet", new URLSearchParams({ rpc: "https://devnet.helius-rpc.com/?api-key=x" }), undefined)).toEqual({
+      rpcUrl: "https://devnet.helius-rpc.com/?api-key=x",
+    });
+  });
+
   it("rejects mainnet receipts without overrides", () => {
     expect(() => endpointsFor("mainnet", new URLSearchParams(), "k3y")).toThrow(VerifyError);
   });
@@ -38,5 +46,13 @@ describe("verifyReceipt", () => {
   it("rejects malformed links before any network call", async () => {
     await expect(verifyReceipt("ringrcpt1:nope")).rejects.toThrow(/valid receipt link/);
     await expect(verifyReceipt("hello")).rejects.toThrow(VerifyError);
+  });
+});
+
+describe("redactApiKey", () => {
+  it("masks every api-key value", () => {
+    expect(redactApiKey("GET https://devnet.helius-rpc.com/?api-key=abc123&x=1 and (api-key=def)")).toBe(
+      "GET https://devnet.helius-rpc.com/?api-key=redacted&x=1 and (api-key=redacted)",
+    );
   });
 });
