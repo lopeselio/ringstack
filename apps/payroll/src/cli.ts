@@ -27,7 +27,7 @@ import { address, type Signature } from "@solana/kit";
 import { buildAudit, verifyAuditBundle, writeAuditBundle } from "./audit.ts";
 import { parsePayrollCsv } from "./csv.ts";
 import { checkProof, formatAmount, listPayslips, provePayslip } from "./payslip.ts";
-import { buildPlan, loadPlan, type Plan } from "./plan.ts";
+import { buildPlan, formatUnits, loadPlan, preflight, type Plan } from "./plan.ts";
 import { runPlan } from "./run.ts";
 import { loadRunState } from "./state.ts";
 
@@ -50,12 +50,7 @@ async function openSession(keypairPath: string): Promise<RingSession> {
   return RingSession.open(client, await loadShieldedKeypair(keypairPath));
 }
 
-function ui(base: string | bigint, decimals: number): string {
-  const s = BigInt(base).toString().padStart(decimals + 1, "0");
-  const whole = s.slice(0, s.length - decimals);
-  const frac = s.slice(s.length - decimals).replace(/0+$/, "");
-  return frac ? `${whole}.${frac}` : whole;
-}
+const ui = formatUnits;
 
 async function plan(args: string[]) {
   const { values } = parseArgs({
@@ -86,22 +81,10 @@ async function plan(args: string[]) {
   });
 
   // Pre-flight.
-  const notes: string[] = [];
-  const utxos = spendableUtxos(session.wallet, mint);
-  const balance = utxos.reduce((s, e) => s + e.utxo.amount, 0n);
-  const total = BigInt(built.totals.amount);
-  if (balance < total) {
-    notes.push(`Treasury holds ${ui(balance, decimals)}, the plan pays ${ui(total, decimals)}: deposit ${ui(total - balance, decimals)} more before running.`);
-  }
-  if (built.batches.length > 1 && utxos.length < built.batches.length) {
-    notes.push(
-      `Treasury has ${utxos.length} spendable UTXO(s) for ${built.batches.length} batches, so batches will run one after another. ` +
-        `To run them concurrently: payroll split --keypair <treasury> --parts ${built.batches.length}`,
-    );
-  }
-  if (built.skipped.length > 0) {
-    notes.push(`${built.skipped.length} payee(s) are not registered for private payments and were skipped.`);
-  }
+  const { notes, shortfall } = preflight(
+    built,
+    spendableUtxos(session.wallet, mint).map((e) => e.utxo.amount),
+  );
   const result: Plan = { ...built, notes };
   writeFileSync(values.out, `${JSON.stringify(result, null, 2)}\n`);
 
@@ -110,7 +93,7 @@ async function plan(args: string[]) {
   for (const b of result.batches) console.log(`  ${b.id}: ${b.payments.length} payees, ${ui(b.total, decimals)}`);
   for (const s of result.skipped) console.log(`  skipped line ${s.line}: ${s.recipient} (${s.reason})`);
   for (const n of notes) console.log(`  note: ${n}`);
-  if (balance < total) process.exitCode = 1;
+  if (shortfall) process.exitCode = 1;
 }
 
 async function run(args: string[]) {
