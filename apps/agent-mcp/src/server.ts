@@ -23,7 +23,8 @@ const MAX_BODY_CHARS = 20_000;
 export interface AgentServerOptions {
   readonly session: RingSession;
   readonly cluster: Cluster;
-  readonly policy: SpendPolicy;
+  /** The spend policy, or a function returning the current one (read on every call). */
+  readonly policy: SpendPolicy | (() => SpendPolicy);
   readonly ledger: SpendLedger;
   readonly fetch?: typeof fetch;
 }
@@ -45,6 +46,7 @@ export function createAgentServer(opts: AgentServerOptions): McpServer {
   };
 
   const today = () => new Date().toISOString().slice(0, 10);
+  const policy = () => (typeof opts.policy === "function" ? opts.policy() : opts.policy);
 
   server.registerTool(
     "wallet_balance",
@@ -61,9 +63,9 @@ export function createAgentServer(opts: AgentServerOptions): McpServer {
           cluster: opts.cluster,
           privateBalanceSol: sol(opts.session.wallet.balance(SOL_MINT).amount),
           spentTodaySol: sol(spent),
-          dailyBudgetSol: sol(opts.policy.dailyBudget),
-          maxPerCallSol: sol(opts.policy.maxPerCall),
-          allowHosts: opts.policy.allowHosts ?? "any",
+          dailyBudgetSol: sol(policy().dailyBudget),
+          maxPerCallSol: sol(policy().maxPerCall),
+          allowHosts: policy().allowHosts ?? "any",
         });
       }),
   );
@@ -95,7 +97,7 @@ export function createAgentServer(opts: AgentServerOptions): McpServer {
             {
               session: opts.session,
               cluster: opts.cluster,
-              policy: opts.policy,
+              policy: policy(),
               ledger: opts.ledger,
               ...(opts.fetch === undefined ? {} : { fetch: opts.fetch }),
             },
@@ -121,7 +123,7 @@ export function createAgentServer(opts: AgentServerOptions): McpServer {
     },
     async () =>
       text({
-        today: { spentSol: sol(opts.ledger.spentOn(today())), budgetSol: sol(opts.policy.dailyBudget) },
+        today: { spentSol: sol(opts.ledger.spentOn(today())), budgetSol: sol(policy().dailyBudget) },
         payments: opts.ledger.records.map((r) => ({ ...r, amountSol: sol(BigInt(r.amount)) })),
       }),
   );
