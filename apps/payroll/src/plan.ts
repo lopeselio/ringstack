@@ -97,8 +97,21 @@ export function validateRows(rows: readonly CsvRow[], decimals: number): PlanPay
 }
 
 /**
+ * Size budget for one batch: each payment counts 1, and 1 more if it has a
+ * memo (each memo adds a fixed-width encrypted message to the transaction).
+ * Measured on devnet: 15 payees with 15 memos is 8 bytes over the 4096-byte
+ * transaction limit, 15 with 5 fits. 26 keeps an all-memo batch at 13 payees,
+ * with room for a few more inputs. The run also checks the real size before
+ * sending (core's assertTransactionFits).
+ */
+export const MAX_BATCH_WEIGHT = 26;
+
+const weight = (p: PlanPayment) => (p.memo === undefined ? 1 : 2);
+
+/**
  * First-fit batching in CSV order: each payment goes into the first batch
- * with room that does not already pay the same recipient. Deterministic.
+ * with room (payee count and size budget) that does not already pay the same
+ * recipient. Deterministic.
  */
 export function batchPayments(payments: readonly PlanPayment[], maxPerBatch = MAX_BATCH_PAYMENTS): PlanBatch[] {
   if (maxPerBatch < 1 || maxPerBatch > MAX_BATCH_PAYMENTS) {
@@ -106,7 +119,12 @@ export function batchPayments(payments: readonly PlanPayment[], maxPerBatch = MA
   }
   const groups: PlanPayment[][] = [];
   for (const p of payments) {
-    let group = groups.find((g) => g.length < maxPerBatch && !g.some((q) => q.recipient === p.recipient));
+    let group = groups.find(
+      (g) =>
+        g.length < maxPerBatch &&
+        g.reduce((w, q) => w + weight(q), 0) + weight(p) <= MAX_BATCH_WEIGHT &&
+        !g.some((q) => q.recipient === p.recipient),
+    );
     if (group === undefined) {
       group = [];
       groups.push(group);
