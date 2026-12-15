@@ -8,6 +8,7 @@
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { RingSession } from "@ringstack/core";
 import type { Cluster } from "@ringstack/core/receipt";
 import { PAYMENT_HEADER, REQUEST_HEADER, SETTLED_HEADER, type SpendLedger, type SpendPolicy } from "@ringstack/paywall";
@@ -45,6 +46,12 @@ export interface AskResult {
 }
 
 const MAX_BODY = 20_000;
+
+/**
+ * How long one tool call may take. A paid call can sync the wallet, wait out a cold API, build and send a
+ * private payment, then retry while the API indexes it: well past the SDK's 60 s default.
+ */
+export const TOOL_TIMEOUT_MS = 5 * 60_000;
 
 export interface ConsoleOptions {
   readonly session: RingSession;
@@ -116,7 +123,7 @@ export class AgentConsole {
 
   /** Call one MCP tool; returns its result text exactly as a model gets it. */
   async tool(name: string, args: Record<string, unknown> = {}): Promise<ToolCall> {
-    const res = await this.#client.callTool({ name, arguments: args });
+    const res = await this.#client.callTool({ name, arguments: args }, CallToolResultSchema, { timeout: TOOL_TIMEOUT_MS });
     const content = (res.content ?? []) as { type: string; text?: string }[];
     return {
       tool: name,
