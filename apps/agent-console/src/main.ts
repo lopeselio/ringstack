@@ -19,7 +19,7 @@ interface Exchange {
 type FetchResult =
   | { status: number; paid: { amountSol: string; signature: string } | null; body: string }
   | { refused: string; reason: string; paid: null }
-  | { error: string };
+  | { error: string; paid?: { amountSol: string; signature: string } };
 interface Ask { call: ToolCall; data: FetchResult | null; exchanges: Exchange[]; ms: number }
 interface Spending { today: { spentSol: string; budgetSol: string }; payments: { at: string; host: string; url: string; amountSol: string; signature: string; order: string }[] }
 interface Challenge { ringpay?: string; nonce?: string; price?: string; expiresAt?: string; reason?: string }
@@ -186,6 +186,7 @@ function drawAsk(out: HTMLElement, r: Ask) {
       first.status !== 402 && h("p", {}, "No payment asked: the API answered directly."),
     ));
   }
+  if (!first && failed) trace.append(step("bad", "Asked the API", h("p", {}, failed.error), h("p", {}, "Nothing was paid.")));
   if (first?.status === 402) {
     if (refused) {
       trace.append(step("bad", "Checked the spending limits", h("p", {}, `Refused: ${refused.reason}.`), h("p", {}, "Nothing was paid. The limits are checked before any money moves.")));
@@ -199,16 +200,21 @@ function drawAsk(out: HTMLElement, r: Ask) {
       trace.append(step("ok", "Paid privately", kv(["Amount", `${paid.amountSol} SOL`], ["Transaction", txLink(paid.signature)]),
         h("p", {}, "Onchain, the amount and the order id are encrypted. Only the API can read its own payment.")));
     } else if (failed) {
-      trace.append(step("bad", "Paid privately", h("p", {}, `The payment failed: ${failed.error}`)));
+      // Only paid_fetch knows whether money moved before the error; without `paid`, nothing was paid.
+      trace.append(step("bad", "Tried to pay", h("p", {}, `The call failed before paying: ${failed.error}`), h("p", {}, "Nothing was paid.")));
     }
-    if (retry) {
+    if (failed && paid) {
+      trace.append(step("bad", "Retried with the payment", h("p", {}, failed.error),
+        h("p", {}, "The payment went through; the agent can retry the request with the same signature instead of paying again.")));
+    }
+    if (retry && !(failed && paid)) {
       const ok = retry.status < 300;
       const why = ok ? undefined : parse<Challenge>(retry.body)?.reason;
       trace.append(step(ok ? "ok" : "bad", "Retried with the payment",
         h("p", { class: "http" }, `${retry.method} ${new URL(retry.url).pathname}  + RingPay-Payment`, statusTag(retry.status)),
         ok ? kv(["Settled", retry.settled ? short(retry.settled, 8) : "—"]) : h("p", {}, `The API refused the payment${why ? `: ${why}` : ""}.`),
       ));
-    } else if (paid || refused || failed) {
+    } else if (!retry && (refused || (failed && !paid))) {
       trace.append(step("skip", "Retried with the payment", h("p", {}, "Not sent.")));
     }
   }
