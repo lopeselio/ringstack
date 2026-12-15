@@ -33,23 +33,50 @@ import {
 
 export interface Endpoints {
   readonly rpcUrl: string;
-  readonly indexerUrl: string;
+  /** Unset: the SDK reads the indexer from the RPC host's `/v1/spr` namespace, as on Helius devnet. */
+  readonly indexerUrl?: string;
 }
 
-const DEFAULT_ENDPOINTS: Partial<Record<Cluster, Endpoints>> = {
-  localnet: { rpcUrl: "http://127.0.0.1:8899", indexerUrl: "http://127.0.0.1:8784" },
-  devnet: { rpcUrl: "https://api.devnet.solana.com", indexerUrl: "https://d34xe1hqb2ibg2.cloudfront.net" },
-};
+const LOCALNET = { rpcUrl: "http://127.0.0.1:8899", indexerUrl: "http://127.0.0.1:8784" } as const;
+const HELIUS_DEVNET = "https://devnet.helius-rpc.com";
+
+/**
+ * The Helius API key the page is built with (`VITE_HELIUS_API_KEY`). Devnet's indexer sits behind Helius's
+ * gateway, so a static page has to carry a key: the hosted build uses one restricted to its own origin.
+ */
+const BUILD_API_KEY: string | undefined = import.meta.env?.VITE_HELIUS_API_KEY || undefined;
 
 /** `?rpc=` and `?indexer=` override the cluster defaults. */
-export function endpointsFor(cluster: Cluster, params: URLSearchParams): Endpoints {
-  const base = DEFAULT_ENDPOINTS[cluster];
-  const rpcUrl = params.get("rpc") ?? base?.rpcUrl;
-  const indexerUrl = params.get("indexer") ?? base?.indexerUrl;
-  if (rpcUrl === undefined || indexerUrl === undefined) {
+export function endpointsFor(cluster: Cluster, params: URLSearchParams, apiKey = BUILD_API_KEY): Endpoints {
+  const rpc = params.get("rpc") ?? undefined;
+  const indexer = params.get("indexer") ?? undefined;
+  if (cluster === "localnet") return { rpcUrl: rpc ?? LOCALNET.rpcUrl, indexerUrl: indexer ?? LOCALNET.indexerUrl };
+  if (cluster === "devnet" && rpc === undefined) {
+    if (apiKey === undefined) {
+      if (indexer === undefined) {
+        throw new VerifyError(
+          "This copy of the verifier has no Helius API key, so it can't reach the devnet indexer. Open it with ?rpc= and ?indexer=, or build it with VITE_HELIUS_API_KEY.",
+        );
+      }
+      return { rpcUrl: "https://api.devnet.solana.com", indexerUrl: indexer };
+    }
+    return { rpcUrl: `${HELIUS_DEVNET}/?api-key=${encodeURIComponent(apiKey)}`, ...(indexer === undefined ? {} : { indexerUrl: indexer }) };
+  }
+  if (rpc === undefined) {
     throw new VerifyError(`Receipts for ${cluster} can't be checked yet. Helius Privacy runs on devnet only.`);
   }
-  return { rpcUrl, indexerUrl };
+  return { rpcUrl: rpc, ...(indexer === undefined ? {} : { indexerUrl: indexer }) };
+}
+
+/** Error text from the SDK with any `api-key=` value masked, so a failure never shows the key. */
+function scrub(message: string): string {
+  return message.replace(/api-key=[^&\s"']+/g, "api-key=redacted");
+}
+
+/** Where the transaction was looked up, for error messages: never the API key. */
+function indexerLabel(endpoints: Endpoints): string {
+  if (endpoints.indexerUrl !== undefined) return `the indexer at ${endpoints.indexerUrl}`;
+  return endpoints.rpcUrl.startsWith(HELIUS_DEVNET) ? "the Helius devnet indexer" : `the indexer at ${endpoints.rpcUrl.split("?")[0]}`;
 }
 
 export class VerifyError extends Error {
@@ -91,14 +118,17 @@ export async function verifyReceipt(
     throw new VerifyError(`This isn't a valid receipt link: ${(e as Error).message}.`);
   }
   const endpoints = endpointsFor(receipt.cluster, options.params ?? new URLSearchParams());
-  const client = await createSprClient({ solanaRpcUrl: endpoints.rpcUrl, indexerUrl: endpoints.indexerUrl });
+  const client = await createSprClient({
+    solanaRpcUrl: endpoints.rpcUrl,
+    ...(endpoints.indexerUrl === undefined ? {} : { indexerUrl: endpoints.indexerUrl }),
+  });
 
   let tx;
   try {
     tx = await fetchShieldedTransaction(client, receipt.signature);
   } catch (e) {
     throw new VerifyError(
-      `Couldn't load the transaction from the indexer at ${endpoints.indexerUrl}: ${(e as Error).message}`,
+      `Couldn't load the transaction from ${indexerLabel(endpoints)}: ${scrub((e as Error).message)}`,
     );
   }
 
@@ -214,12 +244,15 @@ export async function verifyProofLink(
     throw new VerifyError(`This isn't a valid payment proof: ${(e as Error).message}.`);
   }
   const endpoints = endpointsFor(proof.cluster, options.params ?? new URLSearchParams());
-  const client = await createSprClient({ solanaRpcUrl: endpoints.rpcUrl, indexerUrl: endpoints.indexerUrl });
+  const client = await createSprClient({
+    solanaRpcUrl: endpoints.rpcUrl,
+    ...(endpoints.indexerUrl === undefined ? {} : { indexerUrl: endpoints.indexerUrl }),
+  });
   let tx;
   try {
     tx = await fetchShieldedTransaction(client, proof.signature);
   } catch (e) {
-    throw new VerifyError(`Couldn't load the transaction from the indexer at ${endpoints.indexerUrl}: ${(e as Error).message}`);
+    throw new VerifyError(`Couldn't load the transaction from ${indexerLabel(endpoints)}: ${scrub((e as Error).message)}`);
   }
 
   let verified: VerifiedPayment;
