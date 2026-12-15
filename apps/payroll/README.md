@@ -41,7 +41,7 @@ GNhaRndM8JGXUhsfgWXGR7XdcWnioBbuZueyaJ2zsYsD,1250.50,Payroll 2026-11
 - Validates every row, collecting all errors before failing.
 - Checks each payee in the user registry. **Unregistered payees are skipped and listed**: paying them would be a public withdrawal.
 - Batches in CSV order, up to 15 payees per transaction (`--max-per-batch`). The same payee never appears twice in one batch.
-- Memos count against a size budget: each adds a fixed-width encrypted message, so a batch where everyone has a memo holds 13 payees. Every batch stays under the 4096-byte transaction limit, which `run` also checks before sending.
+- Every batch must fit in one 4096-byte transaction even when it spends 4 notes. Each memo adds an encrypted message and each note spent adds an input, so a batch where everyone has a memo holds 12 payees. `run` gives small batches up to 8 notes, stops before sending if a batch would need more (merge or deposit first), and checks the signed size before every send. `scripts/measure-batch-size.ts` measures real sizes on devnet without sending anything.
 - Pre-flight notes: treasury balance shortfall, and whether batches can run concurrently (one UTXO per batch; suggests `split`).
 - `plan.json` carries a `planId` hash of its contents. `run` refuses a plan that was edited afterwards.
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_BATCH_WEIGHT, batchPayments, formatUnits, preflight, type Plan, type PlanPayment } from "../src/plan.ts";
+import { PLANNED_INPUTS, batchPayments, estimateBatchBytes, maxInputsFor, formatUnits, preflight, type Plan, type PlanPayment } from "../src/plan.ts";
 
 const plan = (amount: string, batches: number, skipped = 0): Omit<Plan, "notes"> => ({
   version: 1,
@@ -41,17 +41,30 @@ describe("preflight", () => {
   });
 });
 
-describe("batch size budget", () => {
+describe("batch size", () => {
   const pay = (i: number, memo?: string): PlanPayment => ({
     line: i + 2, recipient: `R${i}`, amount: "1", amountUi: "0.000000001", ...(memo === undefined ? {} : { memo }),
   });
-  it("keeps all-memo batches at 13 payees", () => {
+  // Signed sizes measured on devnet (scripts/measure-batch-size.ts): [payees, memos, inputs, bytes].
+  const measured: [number, number, number, number][] = [
+    [1, 0, 1, 899], [7, 7, 1, 2310], [8, 0, 1, 2880], [15, 0, 1, 3097], [15, 15, 1, 4102], [13, 13, 1, 3906],
+    [13, 13, 2, 3972], [13, 13, 3, 4104], [13, 13, 4, 4104], [12, 12, 4, 4006], [15, 5, 2, 3498],
+    [1, 0, 5, 1163], [1, 0, 8, 1361], [15, 0, 8, 3559], [10, 10, 8, 4074], [11, 11, 8, 4172],
+  ];
+  it("estimates within a few bytes of devnet", () => {
+    for (const [p, m, k, bytes] of measured) expect(Math.abs(estimateBatchBytes(p, m, k) - bytes)).toBeLessThanOrEqual(8);
+  });
+  it("keeps all-memo batches at 12 payees, so 4 inputs still fit", () => {
     const batches = batchPayments(Array.from({ length: 17 }, (_, i) => pay(i, "Payroll 2026-12")));
-    expect(batches.map((b) => b.payments.length)).toEqual([13, 4]);
-    for (const b of batches) expect(b.payments.length + b.payments.filter((p) => p.memo).length).toBeLessThanOrEqual(MAX_BATCH_WEIGHT);
+    expect(batches.map((b) => b.payments.length)).toEqual([12, 5]);
+    for (const b of batches) expect(maxInputsFor(b)).toBeGreaterThanOrEqual(PLANNED_INPUTS);
   });
   it("still fills 15 when few payees have memos", () => {
     const batches = batchPayments(Array.from({ length: 18 }, (_, i) => pay(i, i % 3 === 0 ? "m" : undefined)));
     expect(batches.map((b) => b.payments.length)).toEqual([15, 3]);
+  });
+  it("lets small batches spend up to 8 notes", () => {
+    expect(maxInputsFor({ payments: [{}, {}] })).toBe(8);
+    expect(maxInputsFor({ payments: Array.from({ length: 12 }, () => ({ memo: "m" })) })).toBe(5);
   });
 });

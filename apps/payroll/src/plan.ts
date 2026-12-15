@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 
-import { MAX_BATCH_PAYMENTS, encodeMemo, toBaseUnits } from "@ringstack/core";
+import { MAX_BATCH_PAYMENTS, MAX_MEMO_TRANSFER_INPUTS, MAX_TRANSACTION_BYTES, encodeMemo, toBaseUnits } from "@ringstack/core";
 import type { Cluster } from "@ringstack/core/receipt";
 import { isAddress } from "@solana/kit";
 
@@ -97,20 +97,33 @@ export function validateRows(rows: readonly CsvRow[], decimals: number): PlanPay
 }
 
 /**
- * Size budget for one batch: each payment counts 1, and 1 more if it has a
- * memo (each memo adds a fixed-width encrypted message to the transaction).
- * Measured on devnet: 15 payees with 15 memos is 8 bytes over the 4096-byte
- * transaction limit, 15 with 5 fits. 26 keeps an all-memo batch at 13 payees,
- * with room for a few more inputs. The run also checks the real size before
- * sending (core's assertTransactionFits).
+ * Signed size of a batch transaction, from devnet measurements (scripts/measure-batch-size.ts, within a
+ * few bytes): outputs are padded to 8 or 16 slots, each memo adds an encrypted message, and inputs pad
+ * to 1, 2, 4, 5…8 slots. Recipients' addresses and amounts don't change it.
  */
-export const MAX_BATCH_WEIGHT = 26;
+export function estimateBatchBytes(payees: number, memos: number, inputs: number): number {
+  const inputSlots = inputs === 3 ? 4 : inputs;
+  const base = payees + 1 <= 8 ? 742 + 157 * payees : 2632 + 31 * payees;
+  return base + 67 * memos + 66 * (inputSlots - 1);
+}
 
-const weight = (p: PlanPayment) => (p.memo === undefined ? 1 : 2);
+/** Inputs every planned batch must have room for; the run may spend more where a batch is small enough. */
+export const PLANNED_INPUTS = 4;
+
+/** Most inputs `batch` can spend and still fit in one transaction (at least PLANNED_INPUTS for planned batches). */
+export function maxInputsFor(batch: { payments: readonly { memo?: string }[] }): number {
+  const memos = batch.payments.filter((p) => p.memo !== undefined).length;
+  let k = 0;
+  while (k < MAX_MEMO_TRANSFER_INPUTS && estimateBatchBytes(batch.payments.length, memos, k + 1) <= MAX_TRANSACTION_BYTES) k++;
+  return k;
+}
+
+const fits = (g: readonly PlanPayment[]) =>
+  estimateBatchBytes(g.length, g.filter((p) => p.memo !== undefined).length, PLANNED_INPUTS) <= MAX_TRANSACTION_BYTES;
 
 /**
  * First-fit batching in CSV order: each payment goes into the first batch
- * with room (payee count and size budget) that does not already pay the same
+ * with room (payee count, and transaction size with PLANNED_INPUTS inputs) that does not already pay the same
  * recipient. Deterministic.
  */
 export function batchPayments(payments: readonly PlanPayment[], maxPerBatch = MAX_BATCH_PAYMENTS): PlanBatch[] {
@@ -122,7 +135,7 @@ export function batchPayments(payments: readonly PlanPayment[], maxPerBatch = MA
     let group = groups.find(
       (g) =>
         g.length < maxPerBatch &&
-        g.reduce((w, q) => w + weight(q), 0) + weight(p) <= MAX_BATCH_WEIGHT &&
+        fits([...g, p]) &&
         !g.some((q) => q.recipient === p.recipient),
     );
     if (group === undefined) {
