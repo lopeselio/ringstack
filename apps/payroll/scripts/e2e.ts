@@ -107,7 +107,8 @@ const expected = new Map<string, bigint>();
 for (const b of plan.batches) for (const p of b.payments) expected.set(p.recipient, (expected.get(p.recipient) ?? 0n) + BigInt(p.amount));
 
 // Run 1: crash right after b001 lands.
-const log = (msg: string, f?: Record<string, unknown>) => console.log(`  ${msg} ${f?.["batch"] ?? ""}`);
+const log = (msg: string, f?: Record<string, unknown>) =>
+  console.log(`  ${msg} ${f?.["batch"] ?? ""}${f?.["error"] ? ` (${String(f["error"]).split("\n")[0]})` : ""}`);
 let crashed = false;
 try {
   await runPlan({ session: treasury, plan, statePath, concurrency: 2, log, crashAfterSend: "b001" });
@@ -120,11 +121,16 @@ const afterCrash = loadRunState(statePath, plan.planId, ["b001", "b002"]);
 console.log(`after crash: b001 ${afterCrash.batches["b001"]!.status}, b002 ${afterCrash.batches["b002"]!.status}`);
 check(afterCrash.batches["b001"]!.status === "submitted", "b001 should be left submitted");
 
-// Run 2: resume. b001 must be reconciled, not re-sent.
+// Run 2: resume. b001 must be reconciled, not re-sent. (Run 1 may already have retried an attempt that
+// failed before it was sent, which is safe; what matters is that the resume sends nothing new.)
 const b001Signature = afterCrash.batches["b001"]!.signature;
+const b001Attempts = afterCrash.batches["b001"]!.attempts;
 const final = await runPlan({ session: treasury, plan, statePath, concurrency: 2, log });
 check(Object.values(final.batches).every((b) => b.status === "confirmed"), "all batches confirmed");
-check(final.batches["b001"]!.signature === b001Signature && final.batches["b001"]!.attempts === 1, "b001 was re-sent");
+check(
+  final.batches["b001"]!.signature === b001Signature && final.batches["b001"]!.attempts === b001Attempts,
+  "b001 was re-sent",
+);
 console.log("resume reconciled b001 from its saved signature");
 
 // Second plan: a saved attempt that expired without landing is retried once.
