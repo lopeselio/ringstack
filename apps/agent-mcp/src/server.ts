@@ -13,7 +13,7 @@ import { SOL_MINT } from "@heliuslabs/spr";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { RingSession } from "@ringstack/core";
 import type { Cluster } from "@ringstack/core/receipt";
-import { SpendLedger, SpendRefused, paidFetch, type SpendPolicy } from "@ringstack/paywall";
+import { PaidRequestFailed, SpendLedger, SpendRefused, paidFetch, type SpendPolicy } from "@ringstack/paywall";
 import { z } from "zod";
 
 import { sol } from "./config.ts";
@@ -110,6 +110,17 @@ export function createAgentServer(opts: AgentServerOptions): McpServer {
           });
         } catch (e) {
           if (e instanceof SpendRefused) return text({ refused: e.code, reason: e.message, paid: null }, true);
+          if (e instanceof PaidRequestFailed) {
+            const cause = (e.cause as Error)?.message ?? String(e.cause);
+            return text(
+              {
+                error: `paid, but the request then failed: ${cause}`,
+                paid: { amountSol: sol(BigInt(e.payment.amount)), signature: e.payment.signature },
+                retryWith: { header: "RingPay-Payment", value: e.payment.signature },
+              },
+              true,
+            );
+          }
           return text({ error: (e as Error).message }, true);
         }
       }),
