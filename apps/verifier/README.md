@@ -18,12 +18,13 @@ https://<host>/?to=<address>#ringrcpt1:…    also mark and check the output pai
 ?rpc=<url>&indexer=<url>                     override the cluster's endpoints
 ```
 
-Defaults: devnet uses `api.devnet.solana.com` and the Helius devnet indexer. Mainnet receipts need explicit overrides.
+Defaults: devnet reads the transaction through Helius's devnet gateway (`devnet.helius-rpc.com`, indexer under `/v1/spr`), which needs an API key. A static page can't hide one, so the build takes `VITE_HELIUS_API_KEY`: the hosted verifier uses a separate devnet key that Helius accepts only from `lopeselio.github.io`. A build without a key checks devnet receipts only with `?indexer=`. Mainnet receipts need explicit overrides.
 
 ## Develop
 
 ```bash
 pnpm --filter @ringstack/verifier dev        # http://localhost:5173
+VITE_HELIUS_API_KEY=<devnet key> pnpm --filter @ringstack/verifier dev   # with devnet lookups
 pnpm --filter @ringstack/verifier build      # static files in apps/verifier/dist
 ```
 
