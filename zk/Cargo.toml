@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
-# milestone-escrow is still on spr-program 0.8 and rejoins once it moves to 0.11.
-members = ["gadgets", "template"]
-exclude = ["milestone-escrow"]
+members = ["gadgets", "milestone-escrow", "template"]
 
 [workspace.package]
 edition = "2024"

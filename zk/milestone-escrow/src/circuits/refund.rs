@@ -1,55 +1,46 @@
-use spr_program::ZkProgramCircuit;
+use spr_program::circuit::Utxo;
 use spr_program::{
     circuit::{
-        Assert, CheckedTransaction, Circuit, ConfidentialTransaction, DataUtxo, PublicInputs,
+        require_eq, CheckedTransaction, ConfidentialTransaction, DataUtxo, PublicInputs,
         TokenUtxos, UtxoTrait,
     },
-    conversion::ProofInput,
     CircuitError, TxContext,
 };
-use spr_transaction::WalletUtxo;
+use spr_program::{input, Field, ZkProgram};
 
 use super::EscrowTerms;
 
-pub mod rule {
-    pub const NOT_FUNDER: &str = "the signer is not the escrow's funder";
-    pub const NOT_ESCROW_DEADLINE: &str = "the deadline is not the escrow's";
-}
-
-#[derive(Clone, ZkProgramCircuit)]
+#[input]
+#[derive(ZkProgram)]
 pub struct Refund {
     pub private: RefundPrivateInputs,
     pub public: RefundPublicInputs,
 }
 
-#[derive(Clone, ProofInput)]
+#[input]
+#[derive(spr_program::ClientInputs)]
 pub struct RefundPrivateInputs {
     pub tx_context: TxContext,
-    pub escrow: WalletUtxo,
+    pub escrow: Utxo,
     pub terms: EscrowTerms,
 }
 
-#[derive(Clone, PublicInputs)]
+#[input]
+#[derive(PublicInputs)]
 pub struct RefundPublicInputs {
     /// Checked against the clock by the program: refunds open after it.
     pub deadline: u64,
-    pub funder_identity: [u8; 32],
+    pub funder_identity: Field,
 }
 
-impl Circuit for RefundCircuit {
-    type Output = CheckedTransaction;
-
-    fn circuit(&self) -> Result<Self::Output, CircuitError> {
+impl Refund {
+    pub fn execute(&self) -> Result<CheckedTransaction, CircuitError> {
         let p = &self.private;
         let mut escrow = DataUtxo::new_mut(&p.escrow, &p.terms)?.close();
-        escrow
-            .funder
-            .key()
-            .identity()?
-            .assert_equal(&self.public.funder_identity, rule::NOT_FUNDER)?;
-        self.public
-            .deadline
-            .assert_equal(&escrow.deadline, rule::NOT_ESCROW_DEADLINE)?;
+        // The signer is the escrow's funder.
+        require_eq(escrow.funder.key().identity()?, self.public.funder_identity);
+        // The deadline the program checks is the escrow's.
+        require_eq(self.public.deadline, escrow.deadline);
         let mut payout = TokenUtxos::new_init(&escrow.funder, &escrow.asset());
         escrow.transfer_all(&mut payout)?;
 

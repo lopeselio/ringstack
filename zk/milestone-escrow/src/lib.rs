@@ -16,16 +16,16 @@
 #[cfg(any(feature = "circuits", feature = "wasm"))]
 pub mod circuits;
 pub mod error;
-#[cfg(not(feature = "r1cs-export"))]
+#[cfg(not(feature = "build-circuits"))]
 pub mod instructions;
-#[cfg(not(feature = "r1cs-export"))]
+#[cfg(not(feature = "build-circuits"))]
 pub mod verifier;
 
 use pinocchio::Address;
-#[cfg(not(feature = "r1cs-export"))]
+#[cfg(not(feature = "build-circuits"))]
 use pinocchio::{address::address_eq, error::ProgramError, AccountView, ProgramResult};
 
-#[cfg(not(feature = "r1cs-export"))]
+#[cfg(not(feature = "build-circuits"))]
 use crate::instructions::{process_create_ix, process_refund_ix, process_release_ix};
 
 pub mod tag {
@@ -46,7 +46,7 @@ pub fn escrow_authority_seeds(funder: &Address) -> [&[u8]; 2] {
 #[cfg(all(
     target_os = "solana",
     not(feature = "no-entrypoint"),
-    not(feature = "r1cs-export")
+    not(feature = "build-circuits")
 ))]
 mod entrypoint {
     pinocchio::entrypoint!(crate::process_instruction);
@@ -54,7 +54,7 @@ mod entrypoint {
 
 pinocchio::address::declare_id!("BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG");
 
-#[cfg(not(feature = "r1cs-export"))]
+#[cfg(not(feature = "build-circuits"))]
 pub fn process_instruction(
     program_id: &Address,
     accounts: &mut [AccountView],
