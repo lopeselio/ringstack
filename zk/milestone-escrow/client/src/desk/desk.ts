@@ -58,6 +58,8 @@ type Client = Awaited<ReturnType<typeof createSprClient>>;
 export type ApproverId = "a" | "b" | "c";
 export const APPROVER_IDS: readonly ApproverId[] = ["a", "b", "c"];
 const CREATE_MAX_INPUTS = 5;
+/** The program takes any tranche; the desk keeps escrows to a number of milestones a page can show. */
+export const MAX_MILESTONES = 20;
 
 export class DeskError extends Error {
   override name = "DeskError";
@@ -116,7 +118,10 @@ export interface LogEntry {
 }
 
 export interface EscrowView {
+  /** Not refunded yet, by the desk's own record. */
   readonly open: boolean;
+  /** Whether the indexer shows the escrow UTXO; an open escrow can briefly be invisible while it catches up. */
+  readonly visible: boolean;
   readonly amount: string;
   readonly left: string;
   readonly tranche: string;
@@ -293,14 +298,18 @@ export class EscrowDesk {
     const f = this.escrowFile;
     let view: EscrowView | null = null;
     if (f !== null) {
-      const left = escrow?.utxo.utxo.amount ?? 0n;
       const amount = BigInt(f.amount);
+      const previous = this.#cache?.escrow;
+      // Open but not visible: keep the last amounts seen for this escrow until the indexer catches up.
+      const left =
+        escrow !== undefined ? escrow.utxo.utxo.amount : f.closed ? 0n : previous && previous.createdAt === f.createdAt ? BigInt(previous.left) : amount;
       view = {
-        open: escrow !== undefined,
+        open: !f.closed,
+        visible: escrow !== undefined,
         amount: f.amount,
         left: left.toString(),
         tranche: f.tranche,
-        paid: (escrow === undefined ? amount - BigInt(f.refunded ?? "0") : amount - left).toString(),
+        paid: (f.closed ? amount - BigInt(f.refunded ?? "0") : amount - left).toString(),
         threshold: f.threshold,
         approvers: APPROVER_IDS,
         deadline: f.deadline,
@@ -387,17 +396,20 @@ export class EscrowDesk {
     title: string,
     send: (onSent: (sig: string) => void) => Promise<bigint>,
     okDetail: () => string,
+    /** Runs as soon as the transaction is confirmed, before anything that could fail. */
+    onLanded?: () => void,
   ): Promise<LogEntry> {
     let sig: string | undefined;
     try {
       this.#step("Sending to the network");
       const slot = await send((s) => (sig = s));
+      onLanded?.();
       this.#saw(slot);
+      // Landed is landed: a failed read-back or refresh only loses the summary, never the record.
       this.#step("Reading back what the chain shows");
-      // Landed is landed: a failed read-back only loses the summary.
       const view = sig === undefined ? undefined : await this.#publicView(sig).catch(() => undefined);
       this.#step("Waiting for the indexer");
-      await this.#refresh();
+      await this.#refresh().catch((e: unknown) => console.error(JSON.stringify({ msg: "refresh failed", error: String(e) })));
       return this.#record({ action, ok: true, title, detail: okDetail(), ...(sig ? { signature: sig } : {}), ...(view ? { public: view } : {}) });
     } catch (e) {
       const code = customError(e);
@@ -442,6 +454,7 @@ export class EscrowDesk {
   create(input: { amount: bigint; tranche: bigint; threshold: number; minutes: number }): Promise<LogEntry> {
     const { amount, tranche, threshold, minutes } = input;
     if (amount <= 0n || tranche <= 0n || tranche > amount) throw new DeskError("the tranche must be more than 0 and at most the amount");
+    if ((amount + tranche - 1n) / tranche > BigInt(MAX_MILESTONES)) throw new DeskError(`at most ${MAX_MILESTONES} milestones: make each one at least ${sol((amount + BigInt(MAX_MILESTONES) - 1n) / BigInt(MAX_MILESTONES))}`);
     if (!Number.isInteger(threshold) || threshold < 1 || threshold > 3) throw new DeskError("approvals needed must be 1, 2 or 3");
     if (!Number.isFinite(minutes) || minutes < 1 || minutes > 7 * 24 * 60) throw new DeskError("the deadline must be 1 minute to 7 days away");
     return this.#enqueue("create", async () => {
@@ -483,14 +496,13 @@ export class EscrowDesk {
         const proof = prove(this.wasm, "create", tx.proofInputs);
         this.#step("Proving the pool transaction");
         const transact = await this.client.proveTransact(tx.transaction.encryptWithKeys(this.funder), [this.funder]);
-        let created: EscrowFile | undefined;
         const entry = await this.#attempt(
           "create",
           "Escrow created",
           async (onSent) => {
             const slot = await this.#send(funderSigner)((s) => {
               onSent(s);
-              created = {
+              const file: EscrowFile = {
                 viewingKey: Buffer.from(escrowKey.secretBytes()).toString("hex"),
                 amount: amount.toString(),
                 tranche: tranche.toString(),
@@ -500,6 +512,9 @@ export class EscrowDesk {
                 createSignature: s,
                 closed: false,
               };
+              // Saved before confirmation: if confirming fails after it landed, the key must survive.
+              this.escrowFile = file;
+              writeFileSync(join(this.dir, "escrow.json"), JSON.stringify(file, null, 2), { mode: 0o600 });
             })([
               await createInstruction({
                 programId: this.programId,
@@ -513,8 +528,6 @@ export class EscrowDesk {
                 transact,
               }),
             ]);
-            this.escrowFile = created!;
-            writeFileSync(join(this.dir, "escrow.json"), JSON.stringify(created, null, 2), { mode: 0o600 });
             return slot;
           },
           () => `${sol(amount)} locked, ${sol(tranche)} per milestone, ${threshold} of 3 approvals`,
@@ -642,12 +655,12 @@ export class EscrowDesk {
               }),
             ]),
           () => `${sol(left)} back to ${this.desk.names.funder}, privately; the escrow is closed`,
+          () => {
+            this.escrowFile = { ...f, closed: true, refunded: left.toString() };
+            writeFileSync(join(this.dir, "escrow.json"), JSON.stringify(this.escrowFile, null, 2), { mode: 0o600 });
+          },
         );
-        if (entry.ok) {
-          this.escrowFile = { ...f, closed: true, refunded: left.toString() };
-          writeFileSync(join(this.dir, "escrow.json"), JSON.stringify(this.escrowFile, null, 2), { mode: 0o600 });
-          await this.#refresh();
-        }
+        if (entry.ok) await this.#refresh().catch(() => undefined);
         return entry;
       } finally {
         key.destroy();
