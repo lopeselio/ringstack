@@ -14,7 +14,7 @@ For each program: the circuits (`src/circuits/`), the instruction handlers (`src
 
 Out of scope: the shielded pool program, its circuits and prover, `spr-program` and its DSL, and Solana itself. We depend on them; see the assumptions.
 
-Built on `spr-program` 0.8.0 (crates.io), `@heliuslabs/spr` 0.9.0-alpha, Rust 1.98.1. Deployed on devnet: template `3bzWnoteJaH7kD6Jron7Lb1ABfQxLGSqcEzRr3Zy6cAi` (since closed), escrow `BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG` (SBPF v3, with the `spr-hasher` patch in `zk/vendor`).
+The template and gadgets are built on `spr-program` 0.11.0 (Xark circuits) and `@heliuslabs/spr` 0.10.0-alpha; the escrow is still on `spr-program` 0.8.0 and `@heliuslabs/spr` 0.9.0-alpha until it is ported. Rust 1.98.1. Deployed on devnet: template `EuTgaLMcDmiRnLK4v6MzzbpPoT9tJTLFL8P6B5okb4ej` (SBPF v3), escrow `BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG` (SBPF v3, with the `spr-hasher` patch in `zk/vendor`).
 
 ## How a call works
 
@@ -32,7 +32,7 @@ Adversaries we design against:
 ## Assumptions we trust and do not test
 
 1. **The shielded pool program and its proof** enforce UTXO ownership, nullifiers (no double spend), conservation, and that the program's PDA signed for the PDA-owned inputs.
-2. **The DSL** (`spr-program` / `spr-zk-dsl` 0.8.0) compiles each check into constraints as its documentation says: range checks, comparisons, `transfer` balance checks, and `DataUtxo` data-hash binding.
+2. **The circuit compiler** (Xark 0.3 under `spr-program` 0.11 for the template and gadgets; the `spr-zk-dsl` 0.8.0 DSL for the escrow until it is ported) compiles each check into constraints as its documentation says: range checks, comparisons, `transfer` balance checks, and `DataUtxo` data-hash binding.
 3. **The keys.** The committed proving and verifying keys come from a **single-party setup** (`zolana build-zk-program` without `--test`). Whoever ran it could forge proofs if they kept the randomness. Production needs a ceremony (`zolana zk import`); this is a known gap, not a question.
 4. **The Solana clock** (`Clock::unix_timestamp`) is honest within the network's usual drift.
 
