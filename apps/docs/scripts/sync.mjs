@@ -32,6 +32,7 @@ const PAGES = [
   ["apps/leaks/README.md", "tools/leak-report", "Pool leak report", "The daily aggregate report, and how it's built."],
   ["packages/derivation-guard/README.md", "tools/derivation-guard", "Derivation guard", "Refuse phishing requests for the key-derivation signature."],
   ["apps/derivation-guard-extension/README.md", "tools/derivation-guard-extension", "Derivation guard extension", "A browser extension that asks before a site gets that signature."],
+  ["apps/guard-demo/README.md", "tools/guard-demo", "Derivation guard demo", "Try a phishing request for that signature, with and without the guard."],
   ["zk/gadgets/README.md", "tools/zk-gadgets", "zk-gadgets", "Building blocks and a test harness for SPP ZK programs."],
   ["zk/template/README.md", "tools/zk-template", "ZK program template", "A ZK program, its circuits, keys and client, ready to copy."],
   ["zk/milestone-escrow/README.md", "tools/milestone-escrow", "Milestone escrow", "Private tranches released by M of N approvers, refund after a deadline."],

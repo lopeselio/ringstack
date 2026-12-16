@@ -34,6 +34,7 @@ export default defineConfig({
             "tools/leak-report",
             "tools/derivation-guard",
             "tools/derivation-guard-extension",
+            "tools/guard-demo",
             "tools/zk-gadgets",
             "tools/zk-template",
             "tools/milestone-escrow",
