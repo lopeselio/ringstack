@@ -71,6 +71,13 @@ export interface LeakStats {
   /** Most common deposit amounts (in SOL) and how often they occur: common amounts blend in. */
   readonly commonDepositAmounts: readonly { readonly sol: number; readonly count: number }[];
   readonly daily: readonly DailyPoint[];
+  /**
+   * Deposits per exact amount (lamports → count) in the `windowHours` before `to`: amounts and counts
+   * only, no addresses or times. Lets a wallet check whether its own deposit is the only one of its size.
+   */
+  readonly recentDepositAmounts: Readonly<Record<string, number>>;
+  /** The pool's SOL vault, which deposits and withdrawals move (for classifying an address's history). */
+  readonly vault?: string;
 }
 
 const LAMPORTS = 1_000_000_000;
@@ -94,7 +101,12 @@ function median(xs: number[]): number {
 
 export function analyze(
   events: readonly PoolEvent[],
-  { windowSecs = DEFAULT_WINDOW_SECS, network = "devnet", now = new Date() }: { windowSecs?: number; network?: string; now?: Date } = {},
+  {
+    windowSecs = DEFAULT_WINDOW_SECS,
+    network = "devnet",
+    now = new Date(),
+    vault,
+  }: { windowSecs?: number; network?: string; now?: Date; vault?: string } = {},
 ): LeakStats {
   const ordered = [...events].sort((a, b) => a.time - b.time || a.slot - b.slot);
   const deposits: PoolEvent[] = [];
@@ -151,6 +163,12 @@ export function analyze(
   const withdrawals = ordered.filter((e) => e.kind === "withdrawal");
   const sol = (xs: PoolEvent[]) => xs.reduce((s, e) => s + Number(e.amount), 0) / LAMPORTS;
   const amountCounts = [...byAmount].map(([a, ts]) => ({ sol: Number(a) / LAMPORTS, count: ts.length }));
+  const end = ordered.length ? ordered.at(-1)!.time : 0;
+  const recentDepositAmounts: Record<string, number> = {};
+  for (const [a, ts] of [...byAmount].sort(([x], [y]) => (BigInt(x) < BigInt(y) ? -1 : 1))) {
+    const n = ts.filter((t) => end - t <= windowSecs).length;
+    if (n > 0) recentDepositAmounts[a] = n;
+  }
 
   return {
     generatedAt: now.toISOString(),
@@ -180,5 +198,7 @@ export function analyze(
         withdrawals: v.withdrawals,
         uniqueMatchShare: v.withdrawals ? v.unique / v.withdrawals : 0,
       })),
+    recentDepositAmounts,
+    ...(vault === undefined ? {} : { vault }),
   };
 }
