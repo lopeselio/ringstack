@@ -22,6 +22,7 @@ import {
   loadShieldedKeypair,
   networkFromEnv,
   parseKeyFile,
+  returnFunds,
 } from "@ringstack/core";
 
 import { createDemoApp } from "../../paywall-demo/src/app.ts";
@@ -36,7 +37,7 @@ const dir = mkdtempSync(join(tmpdir(), "agent-mcp-"));
 
 // Vendor + demo API.
 const vendor = await RingSession.open(client, ShieldedKeypair.generate());
-await fund(client, vendor.owner, 20_000_000n);
+await fund(client, vendor.signer, 20_000_000n);
 await vendor.register();
 const vk = parseKeyFile(exportKeyFile(vendor.keypair));
 const app = createDemoApp({
@@ -61,7 +62,7 @@ const keypairPath = join(dir, "agent.json");
   writeFileSync(keypairPath, JSON.stringify([...seed, ...pub]), { mode: 0o600 });
 }
 const agent = await RingSession.open(client, await loadShieldedKeypair(keypairPath));
-await fund(client, agent.owner, 40_000_000n);
+await fund(client, agent.signer, 40_000_000n);
 await agent.deposit(20_000_000n);
 
 // Spawn the MCP server the way an agent host would.
@@ -108,4 +109,5 @@ console.log(`spending       ${ledger.payments.length} payment, ${ledger.today.sp
 
 await mcp.close();
 await app.close();
+console.log(`returned ${await returnFunds(client)} lamports to the funder`);
 console.log("ok: MCP agent wallet paid an API privately and enforced its budget");

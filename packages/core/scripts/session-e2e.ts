@@ -10,7 +10,7 @@ import { SOL_MINT, ShieldedKeypair, createSprClient, initializePoseidon } from "
 import { generateKeyPairSigner } from "@solana/kit";
 
 import { clientConfigFromEnv } from "../src/config.ts";
-import { fund } from "../src/fund.ts";
+import { fund, returnFunds } from "../src/fund.ts";
 import { encodeMemo } from "../src/memo.ts";
 import { RingSession } from "../src/session.ts";
 
@@ -23,8 +23,8 @@ const client = await createSprClient(clientConfigFromEnv());
 
 const alice = await RingSession.open(client, ShieldedKeypair.generate());
 const bob = await RingSession.open(client, ShieldedKeypair.generate());
-await fund(client, alice.owner, 80_000_000n); // deposits 50M + rent and fees
-await fund(client, bob.owner, 20_000_000n);
+await fund(client, alice.signer, 80_000_000n); // deposits 50M + rent and fees
+await fund(client, bob.signer, 20_000_000n);
 console.log(`alice ${alice.owner}\nbob   ${bob.owner}`);
 
 // Registration (idempotent).
@@ -98,4 +98,5 @@ check(public2 === 5_000_000n, `public balance after memo withdrawal ${public2}`)
 check(bob.balance() === 4_000_000n, `bob balance after memo withdrawal ${bob.balance()}`);
 console.log(`withdrew 5M (incl. a memo payment) to ${cashOut2}`);
 
+console.log(`returned ${await returnFunds(client)} lamports to the funder`);
 console.log("ok: register, setMerge, deposit, merge, transfer (+memo), withdraw, spend/merge/withdraw memo funds");

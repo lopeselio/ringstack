@@ -8,7 +8,7 @@ import { DepositAsset, depositInstruction, transactInstruction } from "@heliusla
 import { AssetRegistry, ConfidentialTransfer, ProofInputUtxo, decryptToBalances } from "@heliuslabs/spr/transaction";
 
 import { clientConfigFromEnv } from "../src/config.ts";
-import { fund } from "../src/fund.ts";
+import { fund, returnFunds } from "../src/fund.ts";
 import { signTransferWithMemos } from "../src/memo.ts";
 import { sendAndConfirmFactory, type ConfirmedTransaction } from "../src/send.ts";
 
@@ -39,7 +39,7 @@ export async function depositAndTransfer({ log = console.log, memo, secondMemo }
   const assets = new AssetRegistry();
 
   log(`sender   ${signer.address}`);
-  await fund(client, signer.address, DEPOSIT + 20_000_000n);
+  await fund(client, signer, DEPOSIT + 20_000_000n);
 
   const deposit = await send([
     await depositInstruction({
@@ -101,5 +101,6 @@ export async function depositAndTransfer({ log = console.log, memo, secondMemo }
     throw new Error(`transfer: expected change ${DEPOSIT - sent}, got ${remaining.amount}`);
   }
 
+  log(`returned ${await returnFunds(client)} lamports to the funder`);
   return { client, sender, recipient, second, assets, deposit, transferTx, change: remaining.amount };
 }

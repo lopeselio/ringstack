@@ -9,7 +9,7 @@
 import { SOL_MINT, ShieldedKeypair, createSprClient, initializePoseidon } from "@heliuslabs/spr";
 
 import { clientConfigFromEnv, networkFromEnv } from "../src/config.ts";
-import { fund } from "../src/fund.ts";
+import { fund, returnFunds } from "../src/fund.ts";
 import { decodeReceipt } from "../src/receipt.ts";
 import { fetchShieldedTransaction, openReceipt } from "../src/receipt-open.ts";
 import { RingPayError, encodePaymentRequest, orderFromMemo } from "../src/ringpay.ts";
@@ -38,7 +38,7 @@ const customer = await RingSession.open(client, ShieldedKeypair.generate());
 const merchant = await RingSession.open(client, ShieldedKeypair.generate());
 const stranger = ShieldedKeypair.generate().toSolanaSigner().address; // never registers
 for (const s of [customer, merchant]) {
-  await fund(client, s.owner, s === customer ? 80_000_000n : 20_000_000n);
+  await fund(client, s.signer, s === customer ? 80_000_000n : 20_000_000n);
 }
 await merchant.register();
 await customer.deposit(50_000_000n);
@@ -97,4 +97,5 @@ await expectCode("AMOUNT_MISMATCH", () => payRequest(customer, uri, { cluster, a
 check(customer.balance() === before, "a refused request moved funds");
 console.log("refused: unregistered recipient, wrong cluster, missing amount, amount mismatch");
 
+console.log(`returned ${await returnFunds(client)} lamports to the funder`);
 console.log("ok: ringpay request → private payment with order memo → verified receipt → merchant sees order");

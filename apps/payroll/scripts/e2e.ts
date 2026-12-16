@@ -26,6 +26,7 @@ import {
   clientConfigFromEnv,
   decodeMemo,
   fund,
+  returnFunds,
   networkFromEnv,
   decodePaymentProof,
   fetchShieldedTransaction,
@@ -33,7 +34,7 @@ import {
   spendableUtxos,
   verifyPaymentProof,
 } from "@ringstack/core";
-import type { Address, Signature } from "@solana/kit";
+import type { Address, Signature, TransactionSigner } from "@solana/kit";
 
 import { AuditError, buildAudit, verifyAuditBundle, writeAuditBundle } from "../src/audit.ts";
 import { checkProof, listPayslips, provePayslip } from "../src/payslip.ts";
@@ -49,11 +50,11 @@ function check(cond: boolean, msg: string): asserts cond {
 await initializePoseidon();
 const client = await createSprClient(clientConfigFromEnv());
 const cluster = networkFromEnv();
-const airdrop = (to: Address, amount: bigint) => fund(client, to, amount);
+const airdrop = (to: Address | TransactionSigner, amount: bigint) => fund(client, to, amount);
 
 // Treasury: 0.1 SOL private, split into 2 UTXOs for concurrent batches.
 const treasury = await RingSession.open(client, ShieldedKeypair.generate());
-await airdrop(treasury.owner, 150_000_000n);
+await airdrop(treasury.signer, 150_000_000n);
 await treasury.deposit(100_000_000n);
 await treasury.split(2);
 check(spendableUtxos(treasury.wallet, SOL_MINT).length === 2, "split should leave 2 UTXOs");
@@ -63,7 +64,7 @@ console.log(`treasury ${treasury.owner} (0.1 SOL in 2 UTXOs)`);
 const payees: RingSession[] = [];
 for (let i = 0; i < 17; i++) {
   const s = await RingSession.open(client, ShieldedKeypair.generate());
-  await airdrop(s.owner, 10_000_000n);
+  await airdrop(s.signer, 10_000_000n);
   await s.register();
   payees.push(s);
 }
@@ -226,4 +227,5 @@ const tampered = expectCode(
 const stranger = expectCode(() => provePayment(ShieldedKeypair.generate(), tx, cluster), ["NO_SUCH_OUTPUT"]);
 console.log(`co-worker's output stays closed (${leaked}); tampered proof fails (${tampered}); non-payee cannot prove (${stranger})`);
 
+console.log(`returned ${await returnFunds(client)} lamports to the funder`);
 console.log("ok: payroll plan, concurrent batches, crash + resume without double payment, expired-attempt retry, audit bundle, per-payee proof");
