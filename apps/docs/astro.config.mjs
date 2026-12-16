@@ -38,6 +38,7 @@ export default defineConfig({
             "tools/zk-gadgets",
             "tools/zk-template",
             "tools/milestone-escrow",
+            "tools/escrow-desk",
           ],
         },
         {

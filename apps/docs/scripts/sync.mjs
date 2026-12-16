@@ -36,6 +36,7 @@ const PAGES = [
   ["zk/gadgets/README.md", "tools/zk-gadgets", "zk-gadgets", "Building blocks and a test harness for SPP ZK programs."],
   ["zk/template/README.md", "tools/zk-template", "ZK program template", "A ZK program, its circuits, keys and client, ready to copy."],
   ["zk/milestone-escrow/README.md", "tools/milestone-escrow", "Milestone escrow", "Private tranches released by M of N approvers, refund after a deadline."],
+  ["apps/escrow-desk/README.md", "tools/escrow-desk", "Escrow desk", "The milestone escrow as a web app: lock, approve, release, refund."],
   ["apps/checkout-demo/README.md", "tools/checkout-demo", "Checkout demo", "Next.js shop, NestJS API and ringd, end to end."],
   ["docs/platform-notes.md", "background/platform-notes", "Platform notes", "What Helius Privacy provides and its constraints."],
   ["docs/spikes/m0-sdk-findings.md", "background/sdk-findings", "SDK findings", "What we learned building on the zolana SDK."],
