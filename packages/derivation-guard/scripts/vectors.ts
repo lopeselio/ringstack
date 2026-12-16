@@ -105,7 +105,7 @@ writeFileSync(
     {
       description:
         "Sign requests for the Helius Privacy key-derivation message. `refuse` is what a wallet should do for a third-party request; `sdkRefuses` is @heliuslabs/spr isDerivationInput.",
-      sdk: "@heliuslabs/spr@0.9.0-alpha",
+      sdk: "@heliuslabs/spr@0.10.0-alpha",
       signer: hex(SIGNER),
       vectors,
     },
