@@ -37,8 +37,8 @@ importers:
   apps/agent-mcp:
     dependencies:
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
@@ -58,8 +58,8 @@ importers:
   apps/checkout-api:
     dependencies:
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@nestjs/common':
         specifier: 12.3.3
         version: 12.3.3(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -173,8 +173,8 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@solana/kit':
         specifier: ^8.6.0
         version: 8.6.0(typescript@5.9.3)
@@ -211,8 +211,8 @@ importers:
   apps/payroll:
     dependencies:
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@ringstack/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -236,8 +236,8 @@ importers:
   apps/paywall-demo:
     dependencies:
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@ringstack/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -261,8 +261,8 @@ importers:
   apps/ringd:
     dependencies:
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@ringstack/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -285,8 +285,8 @@ importers:
         specifier: ^5.3.0
         version: 5.3.0
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@ringstack/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -301,8 +301,8 @@ importers:
   packages/core:
     dependencies:
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@noble/ciphers':
         specifier: 2.4.0
         version: 2.4.0
@@ -329,8 +329,8 @@ importers:
         version: 1.1.1
     devDependencies:
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@wallet-standard/app':
         specifier: 1.1.1
         version: 1.1.1
@@ -344,8 +344,8 @@ importers:
   packages/leakscan:
     dependencies:
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@ringstack/core':
         specifier: workspace:*
         version: link:../core
@@ -353,8 +353,8 @@ importers:
   packages/paywall:
     dependencies:
       '@heliuslabs/spr':
-        specifier: 0.9.0-alpha
-        version: 0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.10.0-alpha
+        version: 0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@ringstack/core':
         specifier: workspace:*
         version: link:../core
@@ -814,6 +814,12 @@ packages:
   '@fontsource/martian-mono@5.3.0':
     resolution: {integrity: sha512-0iTnU6SZi6j5z4ymwlZGep6akvp/xWm+r+WyZO9hMfDJWX+dsFLipQp9zO02S0lkUQ+zAahcZNy3XLiNP+gVqQ==}
 
+  '@heliuslabs/spr@0.10.0-alpha':
+    resolution: {integrity: sha512-ozPLL28sSXmWGhpmtcMG34OdJsFCT44iT/VO5mjOhZlf0O9CgNXq8tfWCJeJvkCxLcht2ye2JoeTlI1bll/9pQ==}
+    engines: {node: ^22.12.0 || >=24}
+    peerDependencies:
+      '@solana/kit': ^8.3.0
+
   '@heliuslabs/spr@0.9.0-alpha':
     resolution: {integrity: sha512-mQVsBnO+Fv/XDlGFAab+ic3Cx0m7nZRd7lRQSNHpR0EhCWZXwPg+2ZLOQkLIzgdum2WFVcWeM0nQqxP098H1Hg==}
     engines: {node: ^22.12.0 || >=24}
@@ -830,8 +836,16 @@ packages:
     resolution: {integrity: sha512-moJwhmtLtuxiUzzNp1jpfBfx8yefKoO9D/RCR9dmwrnc7qjJqId1rEtQz+lSlU5cabX8daToMSx/7HayXOiaFw==}
     engines: {node: '>=16.0.0'}
 
+  '@hpke/common@1.13.0':
+    resolution: {integrity: sha512-PqaJR89RWJQmt/WOGuBLrcrtXtEMbWu91XIbxDjKDTDgKvqvhlxOzQ9BAf9a0Q+yqqbTtQ0pK6KUyVi2WMehbA==}
+    engines: {node: '>=16.0.0'}
+
   '@hpke/core@1.9.0':
     resolution: {integrity: sha512-pFxWl1nNJeQCSUFs7+GAblHvXBCjn9EPN65vdKlYQil2aURaRxfGMO6vBKGqm1YHTKwiAxJQNEI70PbSowMP9Q==}
+    engines: {node: '>=16.0.0'}
+
+  '@hpke/hybridkem-x-wing@0.7.1':
+    resolution: {integrity: sha512-8BdZnfIagg8MFuShruSbVuj7/ujg63eNaRx/EE8dJzMg1keh2Vm8BPAigEu5Zzskgu9zv001yHYdV7PK8K0+aA==}
     engines: {node: '>=16.0.0'}
 
   '@img/colour@1.1.0':
@@ -2950,6 +2964,10 @@ packages:
   minimalistic-crypto-utils@1.0.1:
     resolution: {integrity: sha512-JIYlbt6g8i5jKfJ3xz7rF0LXmv2TkDxBLUkiBeZ7bAx4GnnNMr8xFpGnOxn6GhTEHx3SjRrZEoU+j04prX1ktg==}
 
+  mlkem@2.7.2:
+    resolution: {integrity: sha512-oXYAlmmosZ2bfe75Hb8zr3Egr3KDH5i0dq3Tlx8bqGwvh4BpGxN1GUFc3zmpl/X+vk4QOh89xmpHbhFrQ+nI3g==}
+    engines: {node: '>=16.0.0'}
+
   mrmime@2.0.1:
     resolution: {integrity: sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==}
     engines: {node: '>=10'}
@@ -4235,6 +4253,26 @@ snapshots:
 
   '@fontsource/martian-mono@5.3.0': {}
 
+  '@heliuslabs/spr@0.10.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)':
+    dependencies:
+      '@hpke/core': 1.9.0
+      '@hpke/hybridkem-x-wing': 0.7.1
+      '@noble/ciphers': 2.4.0
+      '@noble/curves': 2.4.0
+      '@noble/hashes': 2.4.0
+      '@peculiar/asn1-schema': 2.11.1
+      '@peculiar/asn1-x509': 2.11.1
+      '@phala/dcap-qvl': 0.6.6
+      '@solana-program/system': 0.14.1(@solana/kit@8.6.0(typescript@5.9.3))
+      '@solana-program/token': 0.16.1(@solana/kit@8.6.0(typescript@5.9.3))
+      '@solana/kit': 8.6.0(typescript@5.9.3)
+      '@solana/rpc-spec-types': 8.6.0(typescript@5.9.3)
+      bn.js: 5.2.5
+      cborg: 6.2.1
+    transitivePeerDependencies:
+      - encoding
+      - typescript
+
   '@heliuslabs/spr@0.9.0-alpha(@solana/kit@8.6.0(typescript@5.9.3))(typescript@5.9.3)':
     dependencies:
       '@hpke/core': 1.9.0
@@ -4261,9 +4299,16 @@ snapshots:
 
   '@hpke/common@1.10.1': {}
 
+  '@hpke/common@1.13.0': {}
+
   '@hpke/core@1.9.0':
     dependencies:
       '@hpke/common': 1.10.1
+
+  '@hpke/hybridkem-x-wing@0.7.1':
+    dependencies:
+      '@hpke/common': 1.13.0
+      mlkem: 2.7.2
 
   '@img/colour@1.1.0': {}
 
@@ -6537,6 +6582,8 @@ snapshots:
   minimalistic-assert@1.0.1: {}
 
   minimalistic-crypto-utils@1.0.1: {}
+
+  mlkem@2.7.2: {}
 
   mrmime@2.0.1: {}
 
