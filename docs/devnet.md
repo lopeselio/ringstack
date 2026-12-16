@@ -33,6 +33,12 @@ CI runs the same three suites nightly and on demand (`.github/workflows/devnet.y
 
 Devnet's indexer moved to the 0.9 API between the nightly run and the afternoon of 2026-11-06: tag and nullifier queries return a `Page` of `{context, data, paginationToken}` instead of `transactions` and `nextCursor`. `@heliuslabs/zolana@0.8.0-alpha` rejects that shape (`CLIENT_INVALID_RPC_RESPONSE`), so wallet sync failed with `WALLET_SYNC` everywhere. Upstream had warned that the indexer and SDK cut over together ([zolana#535](https://github.com/helius-labs/zolana/issues/535)). The repo moved to the renamed SDK, `@heliuslabs/spr@0.9.0-alpha`, the same day, and every suite below passed again on it, along with the [ZK template](../zk/template) e2e and a paid call to the live Azure demo.
 
+## SDK 0.10 cutover (2026-12-16)
+
+Helius redeployed devnet's shielded pool (`ring1GaLCu…`) around 14:10 UTC on 2026-12-16 with [privacy-rings#694](https://github.com/helius-labs/privacy-rings/pull/694): every proof instruction must now carry the prover's attestation, a secp256k1 signature over the verifying key, public input hash and proof. `@heliuslabs/spr@0.9.0-alpha` doesn't send one, so every private transfer failed with custom error 7091 (`MissingAttestation`); deposits, which carry no proof, still worked. `0.10.0-alpha` (2026-12-14) reads the attestation from the prover and puts it in the instruction. The repo moved to it the same day, and the five nightly suites passed again on it: core `e2e`, ringd `e2e`, payroll `e2e`, paywall-demo `e2e` and agent-mcp `smoke`.
+
+The [milestone escrow](../zk/milestone-escrow) and the [ZK template](../zk/template) don't work on devnet until upstream publishes an `spr-program` release with #694: their programs build the pool call themselves and have to pass the attestation through, and 0.10.0 on crates.io (2026-11-16) predates it. Their clients stay on SDK 0.9 meanwhile, since their wasm modules come from the 0.8 Rust crates.
+
 ## Results (2026-11-05, zolana 0.8.0-alpha; all re-run on spr 0.9.0-alpha 2026-11-06)
 
 | Suite | Time | What it covered on devnet |
