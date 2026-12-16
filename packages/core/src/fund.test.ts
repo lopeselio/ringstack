@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { funderPath } from "./fund.ts";
+import { funderPath, returnFunds } from "./fund.ts";
+import type { SprClient } from "./send.ts";
 
 describe("funderPath", () => {
   it("resolves a relative path against the directory pnpm was run from", () => {
@@ -13,5 +14,12 @@ describe("funderPath", () => {
   });
   it("falls back to the process directory outside pnpm", () => {
     expect(funderPath({ ZOLANA_FUNDER_KEYPAIR: "funder.json" })).toBe(`${process.cwd()}/funder.json`);
+  });
+});
+
+describe("returnFunds", () => {
+  it("does nothing without a funder", async () => {
+    const client = new Proxy({}, { get: () => { throw new Error("no RPC call expected"); } }) as unknown as SprClient;
+    await expect(returnFunds(client, {})).resolves.toBe(0n);
   });
 });
