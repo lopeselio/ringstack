@@ -19,7 +19,7 @@ import { DepositAsset, depositInstruction } from "@heliuslabs/spr/interface";
 import { CompressedShieldedAddress, ViewingKey, randomBlinding } from "@heliuslabs/spr/keypair";
 import { ProgramOwner, ShieldedPda, bindProgramTransaction } from "@heliuslabs/spr/program";
 import { AssetRegistry } from "@heliuslabs/spr/transaction";
-import { clientConfigFromEnv, fund, returnFunds } from "@ringstack/core";
+import { chainTime as readChainTime, clientConfigFromEnv, fund, returnFunds } from "@ringstack/core";
 import {
   SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   address,
@@ -92,10 +92,7 @@ check(program.value?.executable === true, `no program deployed at ${programId} o
 const wasm = loadWasm();
 using provers = new EscrowProvers(wasm);
 
-const chainTime = async () => {
-  const slot = await client.solanaRpc.getSlot({ commitment: "confirmed" }).send();
-  return BigInt((await client.solanaRpc.getBlockTime(slot).send()) ?? 0n);
-};
+const chainTime = () => readChainTime(client.solanaRpc);
 
 const funder = ShieldedKeypair.generate();
 const payee = ShieldedKeypair.generate();
