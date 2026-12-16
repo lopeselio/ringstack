@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adviseWithdrawal, analyze, classify, mergeEvents, scan, type ParsedTransaction, type PoolEvent, type Rpc } from "../src/index.ts";
+import { addressHistory, adviseFromFacts, adviseWithdrawal, analyze, classify, mergeEvents, scan, type ParsedTransaction, type PoolEvent, type Rpc } from "../src/index.ts";
 
 const VAULT = "Vault1111111111111111111111111111111111111";
 
@@ -116,5 +116,65 @@ describe("scan", () => {
   it("merges caches without duplicates", () => {
     const a = ev("deposit", 1, "a", 1, "x");
     expect(mergeEvents([a], [a, ev("deposit", 2, "b", 2, "y")]).map((e) => e.signature)).toEqual(["y", "x"]);
+  });
+});
+
+describe("withdrawal check from published stats", () => {
+  const now = new Date(10 * 24 * 3600 * 1000);
+  const t = now.getTime() / 1000;
+  const history = [
+    ev("deposit", 1_234_567, "me", t - 3600),
+    ev("deposit", 2_000_000, "x", t - 7200),
+    ev("deposit", 2_000_000, "y", t - 9 * 86400),
+    ev("withdrawal", 5, "used", t - 100),
+  ];
+
+  it("publishes recent deposit amounts as counts only", () => {
+    const s = analyze(history, { now, vault: VAULT });
+    expect(s.recentDepositAmounts).toEqual({ "1234567": 1, "2000000": 1 });
+    expect(s.vault).toBe(VAULT);
+    expect(JSON.stringify(s.recentDepositAmounts)).not.toMatch(/me|x|y/);
+  });
+
+  it("gives the same advice from facts as from the full history", () => {
+    const stats = analyze(history, { now });
+    for (const plan of [
+      { amount: 1_234_567n, recipient: "me", myDepositAddresses: ["me"] },
+      { amount: 2_000_000n, recipient: "used", myDepositAddresses: ["me"] },
+      { amount: 700_000n, recipient: "fresh", myDepositAddresses: ["me"] },
+    ]) {
+      const mine = history.filter((e) => e.kind === "deposit" && plan.myDepositAddresses.includes(e.address));
+      const fromFacts = adviseFromFacts({
+        amount: plan.amount,
+        recipient: plan.recipient,
+        sameAmountDeposits: stats.recentDepositAmounts[plan.amount.toString()] ?? 0,
+        myDeposits: mine.map((e) => ({ amount: e.amount, ageSecs: t - e.time })),
+        myDepositAddresses: plan.myDepositAddresses,
+        recipientWithdrawals: history.filter((e) => e.kind === "withdrawal" && e.address === plan.recipient).length,
+      });
+      expect(fromFacts).toEqual(adviseWithdrawal(history, { ...plan, now }));
+    }
+  });
+
+  it("looks up one address's deposits and withdrawals only", async () => {
+    const txs: Record<string, ParsedTransaction> = {
+      d: tx("d", [["me", true, -1_005_000], [VAULT, false, 1_000_000]], { time: 300 }),
+      w: tx("w", [["relayer", true, -5000], [VAULT, false, -400_000], ["me", false, 400_000]], { time: 400 }),
+      other: tx("other", [["someone", true, -2_005_000], [VAULT, false, 2_000_000], ["me", false, 0]], { time: 500 }),
+    };
+    const rpc: Rpc = {
+      async call<T>(method: string, params: unknown[]): Promise<T> {
+        if (method === "getSignaturesForAddress") {
+          expect(params[0]).toBe("me");
+          return ["d", "w", "other"].map((signature) => ({ signature, blockTime: 1, err: null })) as T;
+        }
+        return (txs[params[0] as string] ?? null) as T;
+      },
+    };
+    const events = await addressHistory(rpc, "me", { vault: VAULT });
+    expect(events.map((e) => [e.signature, e.kind, e.amount])).toEqual([
+      ["d", "deposit", "1000000"],
+      ["w", "withdrawal", "400000"],
+    ]);
   });
 });
