@@ -12,8 +12,6 @@ A funder locks a private balance for a payee. Each release pays one tranche when
 
 A release re-creates the remainder under the same terms, so the escrow lives in one UTXO until the refund closes it. Releases (and creates) run while `now <= deadline`, the refund once `now > deadline`, so every second belongs to exactly one side; a unit test checks the two program checks are complements.
 
-> **Not working on devnet since 2026-12-16, and not buildable from this tree.** Devnet's pool now requires the prover's attestation on every proof, which needs `spr-program` 0.11 (see [the SDK 0.10 cutover](../../docs/devnet.md#sdk-010-cutover-2026-12-16)). The rest of `zk/` has moved to 0.11, so this crate is out of the workspace, and the 0.8 gadget harness and `zk/vendor` patch it depends on are gone. The build steps below work at commit `edafbc5` until the escrow's own port lands.
-
 ## Who can see and release the escrow
 
 The escrow UTXO is encrypted to its own viewing key, generated for that escrow. The funder shares it with the payee over any channel, so either can find the escrow and build a release: approvers only sign. A funder who stops cooperating cannot block releases, and the payee can check the committed terms before work starts. The key decrypts only this escrow's UTXOs and spends nothing; spending still needs the approvers' signatures or, after the deadline, the funder's.
@@ -27,8 +25,10 @@ The escrow UTXO is encrypted to its own viewing key, generated for that escrow. 
 | `funder` | Who may refund, and whose authority PDA owns the escrow |
 | `escrow_address` | The escrow's own shielded address (PDA plus the escrow's viewing key). A release must re-create the remainder there, so whoever builds a release cannot encrypt it to another key and hide it from the funder, which would block the refund |
 | `payee` | The payee's address hash, owner *and* viewing key, so a payout cannot be redirected or encrypted to someone else |
-| `approvers`, `threshold` | The approval rule. Taking them from the terms is the `threshold` gadget's contract: on its own the gadget leaves unused approver slots unconstrained |
+| `approver_a`, `approver_b`, `approver_c`, `threshold` | The approval rule. Taking them from the terms is the `threshold` gadget's contract: on its own the gadget leaves unused approver slots unconstrained |
 | `tranche`, `deadline` | Paid per release (the last one pays what is left); releases close and the refund opens at the deadline, which create takes as a public input so the program can refuse one already past |
+
+Approvers are three fields rather than an array: in `spr-program` 0.11, state and client inputs take a field element only as a plain field. `Field` has no Borsh impl either, so `EscrowTerms` carries a small codec that writes each one as its 32 canonical bytes.
 
 The approvers' identities are `solana_owner_identity` of each approver's Solana address. At release, the program fills the public signer slots in account order from the transaction's signers, so the client must list the approvers in its proof in the same order as their signer accounts (`approverSlots`).
 
@@ -36,31 +36,34 @@ The approvers' identities are `solana_owner_identity` of each approver's Solana 
 
 | Circuit | Constraints |
 |---|---:|
-| create | 16,279 |
-| release | 11,813 |
-| refund | 6,121 |
+| create | 15,701 |
+| release | 10,345 |
+| refund | 5,685 |
 
-For comparison, the template's lock and release are 14,880 and 5,638. Release carries the threshold check, the payee and address checks, and a continuing escrow output.
+For comparison, the template's lock and release are 15,216 and 5,427. Release carries the threshold check, the payee and address checks, and a continuing escrow output.
 
 ## Tests
 
 ```bash
 cd zk
-cargo test --release -p milestone-escrow --features harness
+cargo test --release -p milestone-escrow --features circuits
 ```
 
-The circuit tests prove each instruction with the committed keys and verify it as the program does. A release proof is refused when the program saw fewer signers, the same signers in another order, or a later deadline. Every circuit rule has a negative case through the [harness](../gadgets#the-harness), including a signer outside the set, one counted twice, too few signers, a redirected payee, a remainder re-encrypted to another key, and a release from an empty escrow. 700 escrowed at 300 a tranche pays 300, 300, then 100.
+The circuit tests prove create, release and refund with the committed keys, in the compiled circuits, and check each proof with the program's verifier modules. Every witness value must be constrained (`check_constrained`). A release proof is refused when the program saw fewer signers, the same signers in another order, or a later deadline; a refund proof with an earlier deadline.
+
+Every circuit rule, including the `threshold` gadget's three, has a negative case checked twice. Natively, it must be refused by the `require` under the comment stating that rule. In the compiled circuit, it must be refused with a diagnostic naming the call chain or the input to blame. The cases include a signer outside the set, one counted twice, too few signers, a redirected payee, a remainder re-encrypted to another key, and a release from an empty escrow. 700 escrowed at 300 a tranche pays 300, 300, then 100. A property test draws random signer slots and thresholds and checks that release, natively and compiled, accepts exactly when a plain-Rust model says M distinct approvers signed and nobody else did.
 
 ## Build, deploy, run on devnet
 
 The same steps as the [template](../template#build), with `-p milestone-escrow`. The keys in `keys/` come from a single-party setup; see the [template's notes](../template#keys-and-what-they-promise) on what that does and does not promise.
 
-Devnet only accepts SBPF v3 programs now, which needs platform tools v1.57 or later (`cargo-build-sbf`'s default) and the patched `spr-hasher` in [`zk/vendor`](../vendor). `zolana build-zk-program` builds the circuits, keys and wasm module; build the program itself with `cargo-build-sbf` if your tools pin an older version.
+From `zk/`:
 
 ```bash
-cd zk && mkdir -p target/zk/milestone-escrow && cp milestone-escrow/keys/* target/zk/milestone-escrow/
-zolana build-zk-program -p milestone-escrow --single-threaded --wasm-target nodejs
-cargo-build-sbf --manifest-path milestone-escrow/Cargo.toml --sbf-out-dir target/deploy   # SBPF v3
+mkdir -p target/zk/milestone-escrow && cp -r milestone-escrow/keys/{create,release,refund} target/zk/milestone-escrow/
+zolana build-zk-program -p milestone-escrow --single-threaded --wasm-target nodejs --skip-sbf
+zolana build-zk-program -p milestone-escrow --check
+cargo-build-sbf --manifest-path milestone-escrow/Cargo.toml --sbf-out-dir target/deploy --arch v3
 cd .. && solana program deploy zk/target/deploy/milestone_escrow.so \
   --program-id .devnet/milestone-escrow-program-v2.json \
   --keypair .devnet/funder.json --upgrade-authority .devnet/funder.json -u devnet
@@ -75,7 +78,7 @@ To upgrade a deployed program to a larger binary, extend its account first; the 
 solana program extend <PROGRAM_ID> 10240 --keypair .devnet/funder.json -u devnet
 ```
 
-This repo's deployment is `BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG` (SBPF v3). It replaced `2XdkS7kQQcuCXQBhQv634B8PhDqFbpTPecHqMavwtMBR`, an SBPF v0 build that has since been closed. The e2e passed against it on 2026-12-16, most of the time spent waiting for the deadline:
+This repo's deployment is `BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG` (SBPF v3). It replaced `2XdkS7kQQcuCXQBhQv634B8PhDqFbpTPecHqMavwtMBR`, an SBPF v0 build that has since been closed. It was upgraded in place to the `spr-program` 0.11 build on 2026-12-17, and the e2e passed against it that day, most of the time spent waiting for the deadline. The [escrow desk](../../apps/escrow-desk) ran a create, a release built by the payee, a refused forged approval and a refund against it the same day.
 
 ```
 an escrow that is already expired → refused onchain (9006)
