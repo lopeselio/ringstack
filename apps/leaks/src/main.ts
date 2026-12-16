@@ -1,7 +1,7 @@
 import "@fontsource-variable/archivo/wdth.css";
 import "./style.css";
 
-import type { Bucket, LeakStats } from "@ringstack/leakscan";
+import { addressHistory, adviseFromFacts, httpRpc, type Advice, type Bucket, type LeakStats, type PoolEvent } from "@ringstack/leakscan";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 
@@ -171,11 +171,9 @@ function render(s: LeakStats) {
       <li><strong>Give it time</strong>Every deposit that lands before you withdraw grows the crowd you hide in.</li>
       <li><strong>Or stay inside</strong>Paying privately inside the pool reveals no amount and no address at all.</li>
     </ul>
-    <p>The leakscan advisor checks a planned withdrawal against your own deposits. It runs on your machine, so your addresses never leave it.</p>
-    <pre><code>pnpm --filter @ringstack/leakscan leakscan scan --days 7
-pnpm --filter @ringstack/leakscan leakscan advise \\
-  --amount 1.2 --recipient &lt;address&gt; --mine &lt;your deposit addresses&gt;</code></pre>
   </section>
+
+  ${s.recentDepositAmounts && s.vault ? checkerHtml(s) : ""}
 
   <footer>
     <p>This page publishes totals only: no addresses and no transactions. It counts deposits and withdrawals of SOL, read from successful pool transactions over public RPC. "Linked" means a public signal ties a withdrawal to a deposit or another withdrawal. It is not proof of who sent it, and a careful observer may find links that this misses.</p>
@@ -183,6 +181,134 @@ pnpm --filter @ringstack/leakscan leakscan advise \\
   </footer>`;
 
   wire();
+  if (s.recentDepositAmounts && s.vault) wireChecker(s);
+}
+
+// ---- Check a withdrawal before making it ----------------------------------------------------------------
+
+const RPC: Record<string, string> = { devnet: "https://api.devnet.solana.com", mainnet: "https://api.mainnet-beta.solana.com" };
+const LAMPORTS = 1_000_000_000n;
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+/** SOL text → lamports, or undefined. */
+function lamports(text: string): bigint | undefined {
+  const m = /^(\d{1,9})(?:\.(\d{1,9}))?$/.exec(text.trim());
+  if (!m) return undefined;
+  const v = BigInt(m[1]!) * LAMPORTS + BigInt((m[2] ?? "").padEnd(9, "0"));
+  return v > 0n ? v : undefined;
+}
+const solOf = (l: bigint | string) => sol(Number(l) / 1e9);
+const ago = (secs: number) => (secs < 3600 ? `${Math.max(1, Math.round(secs / 60))} min ago` : secs < 86400 ? `${Math.round(secs / 3600)} h ago` : `${Math.round(secs / 86400)} days ago`);
+
+function checkerHtml(s: LeakStats): string {
+  return `<section class="checker" id="check">
+    <h2>Check a withdrawal before you make it</h2>
+    <p>Enter what you plan to withdraw and where to. The check uses this report's deposit amounts, and looks up the history of only the addresses you enter.</p>
+    <form novalidate>
+      <label>Amount<span class="unit"><input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.5" required /><span>SOL</span></span></label>
+      <label>Withdraw to<input name="recipient" autocomplete="off" spellcheck="false" placeholder="Solana address" required /></label>
+      <label class="wide">Addresses you deposited from <span class="opt">(optional, one per line)</span><textarea name="mine" rows="2" spellcheck="false" placeholder="Leave empty to check only the amount and the recipient"></textarea></label>
+      <details class="wide"><summary>RPC</summary><label>Looked up through<input name="rpc" value="${esc(RPC[s.network] ?? RPC["devnet"]!)}" spellcheck="false" /></label>
+        <p class="note">The RPC provider sees the addresses looked up. Use your own RPC to keep them to yourself, or run <code>leakscan advise</code> on your machine.</p></details>
+      <div class="wide actions"><button type="submit">Check this withdrawal</button><span class="status" role="status"></span></div>
+    </form>
+    <div class="verdict" aria-live="polite"></div>
+  </section>`;
+}
+
+function wireChecker(s: LeakStats) {
+  const form = app.querySelector<HTMLFormElement>(".checker form")!;
+  const out = app.querySelector<HTMLElement>(".checker .verdict")!;
+  const status = form.querySelector<HTMLElement>(".status")!;
+  const button = form.querySelector<HTMLButtonElement>("button")!;
+  const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const amount = lamports(field("amount").value);
+    const recipient = field("recipient").value.trim();
+    const mine = [...new Set(field("mine").value.split(/[\s,]+/).map((a) => a.trim()).filter(Boolean))];
+    const problems = [
+      amount === undefined && "Enter an amount in SOL, like 0.5.",
+      !BASE58.test(recipient) && "Enter the Solana address you'll withdraw to.",
+      mine.some((a) => !BASE58.test(a)) && "One of your deposit addresses isn't a Solana address.",
+      mine.length > 5 && "Enter at most 5 deposit addresses.",
+    ].filter((x): x is string => typeof x === "string");
+    if (problems.length > 0 || amount === undefined) {
+      out.innerHTML = `<p class="problem">${problems.map(esc).join("<br>")}</p>`;
+      return;
+    }
+
+    button.disabled = true;
+    out.innerHTML = "";
+    try {
+      const rpc = httpRpc(field("rpc").value.trim());
+      const lookups = [recipient, ...mine.filter((a) => a !== recipient)];
+      const windowStart = (s.to ? Date.parse(s.to) / 1000 : Date.now() / 1000) - s.windowHours * 3600;
+      const found = new Map<string, PoolEvent[]>();
+      for (const [i, a] of lookups.entries()) {
+        status.textContent = `Looking up ${a.slice(0, 4)}…${a.slice(-4)} (${i + 1} of ${lookups.length})`;
+        found.set(
+          a,
+          await addressHistory(rpc, a, {
+            vault: s.vault!,
+            limit: 100,
+            concurrency: 2,
+            // Your deposits matter only inside the report's window. A recipient's past withdrawal links at any age,
+            // and one is enough to flag it.
+            ...(a !== recipient ? { sinceTime: windowStart } : mine.includes(a) ? {} : { stopWhen: (x: PoolEvent) => x.kind === "withdrawal" }),
+          }),
+        );
+      }
+      const now = Date.now() / 1000;
+      const myDeposits = mine.flatMap((a) => found.get(a) ?? []).filter((x) => x.kind === "deposit");
+      const recipientWithdrawals = (found.get(recipient) ?? []).filter((x) => x.kind === "withdrawal").length;
+      // The report counts deposits up to its last scan; add any of yours of this amount made since.
+      const reportEnd = s.to ? Date.parse(s.to) / 1000 : now;
+      const sameAmount =
+        (s.recentDepositAmounts[amount.toString()] ?? 0) +
+        myDeposits.filter((x) => x.amount === amount.toString() && x.time > reportEnd).length;
+      const advice = adviseFromFacts({
+        amount,
+        recipient,
+        sameAmountDeposits: sameAmount,
+        myDeposits: myDeposits.map((x) => ({ amount: x.amount, ageSecs: now - x.time })),
+        myDepositAddresses: mine,
+        recipientWithdrawals,
+        windowSecs: s.windowHours * 3600,
+      });
+      out.innerHTML = verdictHtml(s, advice, { amount, sameAmount, myDeposits, recipientWithdrawals, now, checkedMine: mine.length });
+    } catch (err) {
+      out.innerHTML = `<p class="problem">The lookup failed: ${esc((err as Error).message)}. Try again, or use another RPC.</p>`;
+    } finally {
+      status.textContent = "";
+      button.disabled = false;
+    }
+  });
+}
+
+const HEADLINE = {
+  high: "High risk: this withdrawal points back to you.",
+  medium: "Some risk: this withdrawal can be linked.",
+  low: "Low risk: nothing public links this withdrawal.",
+};
+
+function verdictHtml(
+  s: LeakStats,
+  advice: Advice,
+  f: { amount: bigint; sameAmount: number; myDeposits: PoolEvent[]; recipientWithdrawals: number; now: number; checkedMine: number },
+): string {
+  const deps = f.myDeposits.slice(0, 6).map((d) => `${solOf(d.amount)} SOL, ${ago(f.now - d.time)}`);
+  return `<div class="risk ${advice.risk}">
+      <h3>${HEADLINE[advice.risk]}</h3>
+      ${advice.warnings.length ? `<ul>${advice.warnings.map((w) => `<li>${esc(w.message)}</li>`).join("")}</ul>` : ""}
+    </div>
+    ${advice.suggestions.length ? `<div class="instead"><h3>Instead</h3><ul>${advice.suggestions.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+    <dl class="checked">
+      <dt>Deposits of exactly ${solOf(f.amount)} SOL</dt><dd>${f.sameAmount} in the ${s.windowHours / 24} days to ${fmtDate(s.to)}${f.sameAmount === 0 ? " (none: the amount can't point to a deposit)" : ""}</dd>
+      <dt>Your deposits found</dt><dd>${f.checkedMine === 0 ? "not checked: no deposit addresses entered" : deps.length ? esc(deps.join(" · ")) : "none in recent history"}</dd>
+      <dt>Has the recipient received a withdrawal?</dt><dd>${f.recipientWithdrawals > 0 ? "Yes" : "No, as far back as its last 100 transactions"}</dd>
+    </dl>`;
 }
 
 function wire() {
