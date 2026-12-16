@@ -49,8 +49,10 @@ import { addressHistory, adviseFromFacts, httpRpc } from "@ringstack/leakscan";
 
 const stats = await (await fetch("https://lopeselio.github.io/ringstack/leaks/stats.json")).json();
 const rpc = httpRpc("https://api.devnet.solana.com");
-const mine = await addressHistory(rpc, myAddress, { vault: stats.vault }); // this address's pool events only
-const recipientEvents = await addressHistory(rpc, recipient, { vault: stats.vault });
+const since = Date.parse(stats.generatedAt) / 1000 - stats.windowHours * 3600;
+// This address's pool events only. `examined < transactions` means the lookup hit its budget.
+const { events: mine } = await addressHistory(rpc, myAddress, { vault: stats.vault, sinceTime: since });
+const { events: recipientEvents } = await addressHistory(rpc, recipient, { vault: stats.vault });
 
 const advice = adviseFromFacts({
   amount,
@@ -62,7 +64,7 @@ const advice = adviseFromFacts({
 });
 ```
 
-`stats.recentDepositAmounts` maps each exact deposit amount, in lamports, to how many deposits had it in the window before the last scan: amounts and counts only. The RPC provider sees the addresses you look up.
+`stats.recentDepositAmounts` maps each exact deposit amount, in lamports, to how many deposits had it in the window before `generatedAt`: amounts and counts only. A recipient that deposited into the pool is a round trip too, so the page counts it as one of your deposit addresses. The RPC provider sees every address you look up, together, which tells it they're related: use an RPC you trust, or `leakscan advise`.
 
 `classify` turns one `getTransaction` result into a public event: a deposit when the pool's SOL vault balance rises (attributed to the signer that paid it), or a withdrawal when it falls (attributed to the account credited with exactly that amount). Private transfers and merges leave the vault untouched and produce no event.
 

@@ -129,6 +129,12 @@ describe("withdrawal check from published stats", () => {
     ev("withdrawal", 5, "used", t - 100),
   ];
 
+  it("counts recent deposits up to when the stats were made, not the last event", () => {
+    const later = new Date(now.getTime() + 7 * 86400_000 - 90 * 60_000);
+    // 90 minutes short of 7 days on, the deposit from 2 hours before `now` has aged out; the one from 1 hour before hasn't.
+    expect(analyze(history, { now: later }).recentDepositAmounts).toEqual({ "1234567": 1 });
+  });
+
   it("publishes recent deposit amounts as counts only", () => {
     const s = analyze(history, { now, vault: VAULT });
     expect(s.recentDepositAmounts).toEqual({ "1234567": 1, "2000000": 1 });
@@ -171,10 +177,47 @@ describe("withdrawal check from published stats", () => {
         return (txs[params[0] as string] ?? null) as T;
       },
     };
-    const events = await addressHistory(rpc, "me", { vault: VAULT });
+    const { events, examined, transactions } = await addressHistory(rpc, "me", { vault: VAULT });
     expect(events.map((e) => [e.signature, e.kind, e.amount])).toEqual([
       ["d", "deposit", "1000000"],
       ["w", "withdrawal", "400000"],
     ]);
+    expect({ examined, transactions }).toEqual({ examined: 3, transactions: 3 });
+  });
+
+  it("pages back to the time bound, and says how much it skipped past the budget", async () => {
+    // 2,500 signatures, one second apart, newest first; only the newest 1,500 are after sinceTime.
+    const all = Array.from({ length: 2500 }, (_, i) => ({ signature: `s${i}`, blockTime: 10_000 - i, err: null }));
+    const pages: (string | undefined)[] = [];
+    let fetched = 0;
+    const rpc: Rpc = {
+      async call<T>(method: string, params: unknown[]): Promise<T> {
+        if (method === "getSignaturesForAddress") {
+          const before = (params[1] as { before?: string }).before;
+          pages.push(before);
+          const from = before === undefined ? 0 : all.findIndex((x) => x.signature === before) + 1;
+          return all.slice(from, from + 1000) as T;
+        }
+        fetched++;
+        return null as T;
+      },
+    };
+    const r = await addressHistory(rpc, "me", { vault: VAULT, sinceTime: 10_000 - 1499, maxTransactions: 50 });
+    expect(pages).toEqual([undefined, "s999"]);
+    expect(r).toMatchObject({ transactions: 1500, examined: 50 });
+    expect(fetched).toBe(50);
+  });
+
+  it("stops once it has what it needs", async () => {
+    const deposit = (sig: string) => tx(sig, [["me", true, -1_005_000], [VAULT, false, 1_000_000]], { time: 300 });
+    const rpc: Rpc = {
+      async call<T>(method: string, params: unknown[]): Promise<T> {
+        if (method === "getSignaturesForAddress") return Array.from({ length: 40 }, (_, i) => ({ signature: `d${i}`, blockTime: 1, err: null })) as T;
+        return deposit(params[0] as string) as T;
+      },
+    };
+    const r = await addressHistory(rpc, "me", { vault: VAULT, concurrency: 1, stopWhen: (es) => es.length >= 3 });
+    expect(r.events).toHaveLength(3);
+    expect(r).toMatchObject({ examined: 3, transactions: 3 });
   });
 });
