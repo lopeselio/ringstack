@@ -32,11 +32,12 @@ describe("chainTime", () => {
       new Map<bigint, bigint | Error>([
         [100n, missing(-32004)],
         [99n, missing(-32007)],
-        [98n, 1_698n],
+        [98n, missing(-32014)],
+        [97n, 1_697n],
       ]),
     );
-    expect(await chainTime(r as never)).toBe(1_698n);
-    expect(r.asked).toEqual([100n, 99n, 98n]);
+    expect(await chainTime(r as never)).toBe(1_697n);
+    expect(r.asked).toEqual([100n, 99n, 98n, 97n]);
   });
 
   it("rethrows other errors and gives up after a few slots", async () => {
