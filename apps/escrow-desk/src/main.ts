@@ -30,6 +30,7 @@ interface LogEntry {
 }
 interface EscrowView {
   open: boolean;
+  visible: boolean;
   amount: string;
   left: string;
   tranche: string;
@@ -160,6 +161,7 @@ function dealCard() {
       h("h2", {}, `${sol(e.amount)} in escrow for ${info.payee.name}`),
       h("p", { class: `deadline ${left <= 0 ? "over" : ""}`, "data-deadline": "" }, left <= 0 ? "Deadline passed" : `Deadline in ${clock(left).replace(" left", "")}`),
     ),
+    !e.visible && h("p", { class: "note wait" }, "The indexer hasn't shown the latest state of this escrow yet. It usually catches up within seconds."),
     rail(e),
     h("dl", { class: "facts" },
       h("div", {}, h("dt", {}, "Still locked"), h("dd", {}, sol(e.left))),
@@ -198,6 +200,7 @@ function createCard(prev: EscrowView | null) {
     const tranche = lamports(form.tranche);
     const minutes = Number(form.minutes);
     if (!amount || !tranche || tranche > amount) return void ((error = "Enter an amount and a milestone size no bigger than it, in SOL."), render());
+    if ((amount + tranche - 1n) / tranche > 20n) return void ((error = `At most 20 milestones: make each one at least ${sol((amount + 19n) / 20n)}.`), render());
     if (!(minutes >= 1)) return void ((error = "The deadline must be at least a minute away."), render());
     void act("/api/escrow", { amount: amount.toString(), tranche: tranche.toString(), threshold: form.threshold, minutes });
   });
@@ -232,7 +235,7 @@ function approvalsCard() {
   }));
   const release = h("button", { type: "button", class: forged ? "danger" : "primary" },
     n === 0 ? "Pick who signs" : forged ? `Release with ${n} of ${e.threshold} approvals` : `Release ${sol(left < BigInt(e.tranche) ? left : e.tranche)}`);
-  release.toggleAttribute("disabled", busy || n === 0 || left === 0n);
+  release.toggleAttribute("disabled", busy || n === 0 || left === 0n || !e.visible);
   release.addEventListener("click", () => void act("/api/release", { approvers: [...approvals], builder }));
   return h("section", { class: "card" },
     h("div", { class: "card-head" }, h("h2", {}, "Approve a milestone"),
@@ -253,7 +256,7 @@ function refundCard() {
   if (!e || !e.open) return null;
   const expired = secondsLeft(e) <= 0;
   const b = h("button", { type: "button", class: expired ? "primary" : "ghost" }, `Refund ${sol(e.left)} to ${info.funder.name}`);
-  b.toggleAttribute("disabled", status.busy !== null);
+  b.toggleAttribute("disabled", status.busy !== null || !e.visible);
   b.addEventListener("click", () => void act("/api/refund"));
   return h("section", { class: "card slim" },
     h("div", { class: "row" }, b, h("span", { class: "hint" }, expired ? "The deadline has passed: the funder can close the escrow." : "Opens after the deadline. Try it now to see the program refuse.")));
@@ -308,6 +311,10 @@ function logView() {
 function render() {
   if (!info || !status) return;
   const scrollY = window.scrollY;
+  // Rebuilding replaces the inputs; put focus and the caret back where they were.
+  const active = document.activeElement as HTMLInputElement | null;
+  const focusName = active?.tagName === "INPUT" ? active.name : null;
+  const caret = focusName ? [active!.selectionStart, active!.selectionEnd] : null;
   app.replaceChildren(
     header(),
     busyBar() ?? "",
@@ -318,13 +325,19 @@ function render() {
     ),
   );
   window.scrollTo(0, scrollY);
+  if (focusName) {
+    const el = app.querySelector<HTMLInputElement>(`input[name="${focusName}"]`);
+    el?.focus();
+    if (el && caret) el.setSelectionRange(caret[0] ?? null, caret[1] ?? null);
+  }
 }
 
 // ---- data ---------------------------------------------------------------------------------------------------
 
 async function load(refresh = false) {
   const s = await api<Status>(`/api/status${refresh ? "?refresh=1" : ""}`);
-  const json = JSON.stringify(s);
+  // The chain clock moves on every poll; the countdown ticks on its own, so it alone doesn't re-render.
+  const json = JSON.stringify({ ...s, chainTime: undefined, escrow: s.escrow && { ...s.escrow, expired: undefined } });
   statusAt = Date.now();
   status = s;
   if (json !== lastJson) {
