@@ -10,8 +10,12 @@
  */
 import type { SprClient } from "./send.ts";
 
-/** JSON-RPC errors for a block that is missing, skipped or not yet stored. */
-const MISSING_BLOCK = new Set([-32004, -32007, -32009]);
+/**
+ * JSON-RPC errors for a block that is missing, skipped or not yet stored:
+ * BLOCK_NOT_AVAILABLE, SLOT_SKIPPED, LONG_TERM_STORAGE_SLOT_SKIPPED and
+ * BLOCK_STATUS_NOT_AVAILABLE_YET.
+ */
+const MISSING_BLOCK = new Set([-32004, -32007, -32009, -32014]);
 const MAX_STEPS_BACK = 8;
 
 function rpcCode(error: unknown): number | undefined {
