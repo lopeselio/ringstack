@@ -2274,8 +2274,6 @@ dependencies = [
 [[package]]
 name = "spr-hasher"
 version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "586ea6741991290671566cd7125ed73a27028b0a81b6a5db63522fdee3d89e6d"
 dependencies = [
  "ark-bn254 0.6.0",
  "ark-ff 0.6.0",

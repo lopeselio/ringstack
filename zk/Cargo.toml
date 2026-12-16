@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["gadgets", "template", "milestone-escrow"]
+exclude = ["vendor"]
 
 [workspace.package]
 edition = "2024"
@@ -9,3 +10,8 @@ repository = "https://github.com/lopeselio/ringstack"
 
 [workspace.dependencies]
 spr-program = { version = "=0.8.0" }
+
+# spr-hasher 0.8.0 calls `sys_hash` for static syscalls but doesn't define it, so it can't build for
+# SBPF v3, which devnet now requires. vendor/spr-hasher adds it; see vendor/README.md.
+[patch.crates-io]
+spr-hasher = { path = "vendor/spr-hasher" }
