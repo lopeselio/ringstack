@@ -713,9 +713,20 @@ fn release_accepts_exactly_what_the_approval_model_accepts() {
                     slots
                 );
                 let public_hash = native.map(|tx| *tx.public_hash()).unwrap_or(fallback);
-                let accepted = compiled
-                    .check(ProgramProofInputs::new(&release, public_hash))
-                    .is_ok();
+                let compiled_run = compiled.check(ProgramProofInputs::new(&release, public_hash));
+                // A refused case runs with another release's public hash, so it
+                // must be refused before that check: by the rule it broke.
+                if let Err(refusal) = &compiled_run {
+                    let refusal = refusal.to_string();
+                    prop_assert!(
+                        !refusal.contains("public_hash"),
+                        "compiled refused only at the public hash; threshold {}, slots {:?}: {}",
+                        threshold,
+                        slots,
+                        refusal
+                    );
+                }
+                let accepted = compiled_run.is_ok();
                 prop_assert_eq!(
                     accepted,
                     ok,
