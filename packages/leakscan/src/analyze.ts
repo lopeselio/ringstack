@@ -72,7 +72,7 @@ export interface LeakStats {
   readonly commonDepositAmounts: readonly { readonly sol: number; readonly count: number }[];
   readonly daily: readonly DailyPoint[];
   /**
-   * Deposits per exact amount (lamports → count) in the `windowHours` before `to`: amounts and counts
+   * Deposits per exact amount (lamports → count) in the `windowHours` before `generatedAt`: amounts and counts
    * only, no addresses or times. Lets a wallet check whether its own deposit is the only one of its size.
    */
   readonly recentDepositAmounts: Readonly<Record<string, number>>;
@@ -163,7 +163,8 @@ export function analyze(
   const withdrawals = ordered.filter((e) => e.kind === "withdrawal");
   const sol = (xs: PoolEvent[]) => xs.reduce((s, e) => s + Number(e.amount), 0) / LAMPORTS;
   const amountCounts = [...byAmount].map(([a, ts]) => ({ sol: Number(a) / LAMPORTS, count: ts.length }));
-  const end = ordered.length ? ordered.at(-1)!.time : 0;
+  // Anchored at generation time, not the last event: on a quiet network the last event can be days old.
+  const end = Math.floor(now.getTime() / 1000);
   const recentDepositAmounts: Record<string, number> = {};
   for (const [a, ts] of [...byAmount].sort(([x], [y]) => (BigInt(x) < BigInt(y) ? -1 : 1))) {
     const n = ts.filter((t) => end - t <= windowSecs).length;
