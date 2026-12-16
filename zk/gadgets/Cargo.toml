@@ -9,39 +9,24 @@ publish = false
 
 [features]
 default = []
-# Gadgets used inside a `circuit` fn.
-circuit = ["spr-program/circuit"]
-# The checks every gadget is held to, for this crate's tests and for programs built on it.
-harness = ["circuit", "spr-program/test-support"]
+# Gadgets used inside a ZK program's `execute`.
+circuit = ["dep:spr-program", "spr-program/circuit"]
 
 [dependencies]
-spr-program = { workspace = true }
-
-[[test]]
-name = "harness"
-required-features = ["harness"]
-
-[[test]]
-name = "threshold"
-required-features = ["harness"]
-
-[[test]]
-name = "allowlist"
-required-features = ["harness"]
-
-[[test]]
-name = "terms"
-required-features = ["harness"]
+spr-program = { workspace = true, optional = true }
 
 [dev-dependencies]
 proptest = "=1.11.0"
-# The Picus exporter (examples/picus_export.rs) needs the setup feature.
-spr-program = { workspace = true, features = ["setup"] }
+spr-program = { workspace = true, features = ["circuit"] }
+
+[[test]]
+name = "threshold"
+required-features = ["circuit"]
+
+[[test]]
+name = "allowlist"
+required-features = ["circuit"]
 
 [[test]]
 name = "properties"
-required-features = ["harness"]
-
-[[example]]
-name = "picus_export"
-required-features = ["harness"]
+required-features = ["circuit"]

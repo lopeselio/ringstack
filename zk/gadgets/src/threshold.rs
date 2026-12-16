@@ -13,20 +13,11 @@
 //! - **Bind `approvers` and `threshold` to the committed terms**, for example by
 //!   reading them from the `DataUtxo` being spent, whose hash the pool checks.
 //!   The gadget alone does not pin them: once a signer matches one approver,
-//!   the other slots stop affecting any constraint, so a free-variable check
-//!   on the gadget by itself reports them.
+//!   the other slots stop affecting any requirement.
 //! - **Fill the signer slots only from accounts that actually signed.** That
 //!   check is the program's: the circuit trusts its public inputs.
 
-use spr_program::{
-    CircuitError,
-    circuit::{Assert, CircuitVar, U16, Uint, is_in, zero},
-};
-
-pub const ZERO_THRESHOLD: &str = "the threshold is zero";
-pub const SIGNER_NOT_APPROVER: &str = "a signer is not one of the approvers";
-pub const DUPLICATE_SIGNER: &str = "a signer is counted twice";
-pub const BELOW_THRESHOLD: &str = "fewer approvers signed than the threshold";
+use spr_program::{Field, require};
 
 /// Checks that at least `threshold` distinct `approvers` are among `signers`
 /// and returns how many signed.
@@ -37,36 +28,32 @@ pub const BELOW_THRESHOLD: &str = "fewer approvers signed than the threshold";
 ///   empty slot. Order does not matter.
 ///
 /// Costs grow with `N * K` for membership and `K²` for distinctness, so keep
-/// both small.
-#[track_caller]
+/// both small. Each requirement is unconditional: none sits inside a branch
+/// on a witness, where it would bind only when that branch is taken.
 pub fn assert_threshold<const N: usize, const K: usize>(
-    approvers: &[CircuitVar; N],
-    threshold: &U16,
-    signers: &[CircuitVar; K],
-) -> Result<U16, CircuitError> {
-    threshold.assert_not_zero(ZERO_THRESHOLD)?;
+    approvers: &[Field; N],
+    threshold: u16,
+    signers: &[Field; K],
+) -> u16 {
+    // The threshold is not zero.
+    require(threshold != 0);
 
-    let mut present = Vec::with_capacity(K);
-    for signer in signers {
-        let empty = signer.is_equal(&zero())?;
-        is_in(signer, approvers)?
-            .or(&empty)
-            .assert_true(SIGNER_NOT_APPROVER)?;
-        present.push(empty.not());
-    }
-
+    let mut count: u16 = 0;
     for i in 0..K {
-        for j in i + 1..K {
-            // Two empty slots are equal and fine; two equal signers are not.
-            signers[i]
-                .is_equal(&signers[j])?
-                .and(&present[i])
-                .assert_false(DUPLICATE_SIGNER)?;
+        let empty = signers[i] == Field::zero();
+        let mut approver = false;
+        for candidate in approvers {
+            approver |= signers[i] == *candidate;
         }
+        // Every signer is one of the approvers.
+        require(approver | empty);
+        for j in i + 1..K {
+            // No signer is counted twice; two empty slots are equal and fine.
+            require(!((signers[i] == signers[j]) & !empty));
+        }
+        count += u16::from(!empty);
     }
-
-    let flags: [Uint<1>; K] = core::array::from_fn(|i| Uint::from(present[i].clone()));
-    let count: U16 = Uint::sum::<16, K>(&flags);
-    threshold.assert_less_or_equal(&count, BELOW_THRESHOLD)?;
-    Ok(count)
+    // At least the threshold signed.
+    require(threshold <= count);
+    count
 }

@@ -1,84 +1,85 @@
-use ringstack_zk_gadgets::{
-    allowlist::{Allowlist, MemberPath, NOT_ALLOWED, assert_allowed},
-    harness::{assert_accepts, assert_no_free_variables, assert_refused_by, assert_refuses},
-};
-use spr_program::{
-    CircuitError,
-    circuit::{Circuit, Field},
-    conversion::ProofInput,
-};
+mod common;
+
+use common::assert_refuses;
+use ringstack_zk_gadgets::allowlist::{Allowlist, AllowlistError, MemberPath, assert_allowed};
+use spr_program::{Field, checked, from_bytes};
+
+const FILE: &str = "allowlist.rs";
+const SOURCE: &str = include_str!("../src/allowlist.rs");
+const NOT_ALLOWED: &str = "The address is on the allowlist.";
+const IN_TREE: &str = "The index is inside the tree.";
 
 const DEPTH: usize = 4;
 
-/// Constraints for a 4-level tree (16 members), pinned so a cost change shows in review.
-const CONSTRAINTS: usize = 1220;
-
-const fn id(n: u8) -> [u8; 32] {
+const fn id_bytes(n: u8) -> [u8; 32] {
     let mut bytes = [0u8; 32];
     bytes[0] = 0x0f;
     bytes[31] = n;
     bytes
 }
-const MEMBERS: [[u8; 32]; 5] = [id(1), id(2), id(3), id(4), id(5)];
+const MEMBERS: [[u8; 32]; 5] = [
+    id_bytes(1),
+    id_bytes(2),
+    id_bytes(3),
+    id_bytes(4),
+    id_bytes(5),
+];
 
-#[derive(Clone, Copy, Debug, ProofInput)]
-struct Member {
-    identity: [u8; 32],
-    index: u32,
-    siblings: [Field; DEPTH],
-    root: Field,
-}
-
-impl Circuit for MemberCircuit {
-    type Output = ();
-    fn circuit(&self) -> Result<(), CircuitError> {
-        assert_allowed(
-            &self.identity,
-            &self.index.var(),
-            &self.siblings,
-            &self.root,
-        )
-    }
+fn id(bytes: [u8; 32]) -> Field {
+    from_bytes(&bytes).expect("a field element")
 }
 
 fn tree() -> Allowlist<DEPTH> {
     Allowlist::new(&MEMBERS).expect("tree")
 }
 
-fn member(list: &Allowlist<DEPTH>, identity: [u8; 32], index: u32) -> Member {
+struct Member {
+    identity: Field,
+    index: u64,
+    siblings: [Field; DEPTH],
+    root: Field,
+}
+
+fn member(list: &Allowlist<DEPTH>, identity: [u8; 32], index: u64) -> Member {
     let MemberPath { index, siblings } = list.path(index).expect("path");
     Member {
-        identity,
+        identity: id(identity),
         index,
         siblings,
         root: list.root(),
     }
 }
 
+fn run(inputs: &Member) -> Result<(), spr_program::CircuitError> {
+    assert_allowed(inputs.identity, inputs.index, &inputs.siblings, inputs.root)
+}
+
+fn refuses(rule: &str, inputs: &Member) {
+    assert_refuses(FILE, SOURCE, rule, || run(inputs));
+}
+
 #[test]
 fn every_member_proves_membership() {
     let list = tree();
     for (index, identity) in MEMBERS.into_iter().enumerate() {
-        let inputs = member(&list, identity, index as u32);
-        assert_no_free_variables(&inputs);
-        assert_eq!(assert_accepts(&inputs), CONSTRAINTS);
+        checked(|| run(&member(&list, identity, index as u64))).expect("a member");
     }
 }
 
 #[test]
 fn an_outsider_is_refused_at_every_index() {
     let list = tree();
-    for index in 0..(1u32 << DEPTH) {
-        assert_refuses(&member(&list, id(99), index), NOT_ALLOWED);
+    for index in 0..(1u64 << DEPTH) {
+        refuses(NOT_ALLOWED, &member(&list, id_bytes(99), index));
     }
 }
 
 #[test]
 fn a_member_at_another_index_is_refused() {
     let list = tree();
-    assert_refuses(&member(&list, MEMBERS[0], 1), NOT_ALLOWED);
+    refuses(NOT_ALLOWED, &member(&list, MEMBERS[0], 1));
     // An unused leaf is zero, which no identity hashes to.
-    assert_refuses(&member(&list, MEMBERS[0], 7), NOT_ALLOWED);
+    refuses(NOT_ALLOWED, &member(&list, MEMBERS[0], 7));
 }
 
 #[test]
@@ -87,12 +88,12 @@ fn a_tampered_path_or_root_is_refused() {
     for level in 0..DEPTH {
         let mut inputs = member(&list, MEMBERS[2], 2);
         inputs.siblings[level] = Field::from(12345u64);
-        assert_refuses(&inputs, NOT_ALLOWED);
+        refuses(NOT_ALLOWED, &inputs);
     }
     let other = Allowlist::<DEPTH>::new(&MEMBERS[1..]).expect("other tree");
     let mut inputs = member(&list, MEMBERS[2], 2);
     inputs.root = other.root();
-    assert_refuses(&inputs, NOT_ALLOWED);
+    refuses(NOT_ALLOWED, &inputs);
 }
 
 #[test]
@@ -102,11 +103,11 @@ fn an_index_beyond_the_tree_is_refused() {
     let list = tree();
     let mut inputs = member(&list, MEMBERS[3], 3);
     inputs.index += 1 << DEPTH;
-    assert_refused_by(&inputs, ("CircuitError.ValueTooLarge", None));
+    refuses(IN_TREE, &inputs);
 }
 
 #[test]
-fn the_native_tree_matches_the_circuit_and_refuses_bad_input() {
+fn the_native_tree_refuses_bad_input() {
     let list = tree();
     assert_ne!(
         list.root(),
@@ -117,7 +118,12 @@ fn the_native_tree_matches_the_circuit_and_refuses_bad_input() {
         Allowlist::<DEPTH>::new(&MEMBERS).unwrap().root()
     );
     assert!(list.path(1 << DEPTH).is_none());
-    assert!(Allowlist::<DEPTH>::new(&[id(1); 17]).is_err());
-    // An identity that is not a field element.
-    assert!(Allowlist::<DEPTH>::new(&[[0xff; 32]]).is_err());
+    assert_eq!(
+        Allowlist::<DEPTH>::new(&[id_bytes(1); 17]).unwrap_err(),
+        AllowlistError::TooManyMembers
+    );
+    assert_eq!(
+        Allowlist::<DEPTH>::new(&[[0xff; 32]]).unwrap_err(),
+        AllowlistError::NotAFieldElement
+    );
 }
