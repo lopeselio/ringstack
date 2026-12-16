@@ -114,6 +114,7 @@ export function approverSlots(approvers: readonly Address[]): number[][] {
 export function sendAndConfirmFactory(
   client: SprClient,
   feePayer: TransactionSigner,
+  onSent?: (signature: string) => void,
 ): (instructions: readonly Instruction[]) => Promise<bigint> {
   const sendTransaction = sendTransactionWithoutConfirmingFactory({ rpc: client.solanaRpc });
   return async (instructions) => {
@@ -133,6 +134,7 @@ export function sendAndConfirmFactory(
     );
     assertIsTransactionWithBlockhashLifetime(signed);
     await sendTransaction(signed, { commitment: "confirmed" });
+    onSent?.(getSignatureFromTransaction(signed));
     return client.confirmTransaction(getSignatureFromTransaction(signed));
   };
 }
