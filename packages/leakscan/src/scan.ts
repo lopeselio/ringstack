@@ -104,6 +104,33 @@ export async function scan(rpc: Rpc, opts: ScanOptions): Promise<ScanResult> {
   return { events, ...(newest === undefined ? {} : { newest }), examined: signatures.length };
 }
 
+/**
+ * One address's public pool events: deposits it made and withdrawals it received, from its most recent
+ * `limit` transactions. Only this address is looked up, so a wallet can check itself without a full scan.
+ */
+export async function addressHistory(
+  rpc: Rpc,
+  address: string,
+  { vault, limit = 200, concurrency = 4 }: { vault: string; limit?: number; concurrency?: number },
+): Promise<PoolEvent[]> {
+  const page = await rpc.call<SignatureInfo[]>("getSignaturesForAddress", [address, { limit }]);
+  const signatures = page.filter((s) => s.err === null).map((s) => s.signature);
+  const events: PoolEvent[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < signatures.length) {
+      const tx = await rpc.call<ParsedTransaction | null>("getTransaction", [
+        signatures[next++]!,
+        { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" },
+      ]);
+      const event = tx === null ? undefined : classify(tx, vault);
+      if (event !== undefined && event.address === address) events.push(event);
+    }
+  };
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  return events.sort((a, b) => b.slot - a.slot || a.signature.localeCompare(b.signature));
+}
+
 /** Merge new events into a dataset, deduplicated by signature, newest first. */
 export function mergeEvents(existing: readonly PoolEvent[], fresh: readonly PoolEvent[]): PoolEvent[] {
   const bySig = new Map<string, PoolEvent>();
