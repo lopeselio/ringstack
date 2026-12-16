@@ -372,6 +372,9 @@ importers:
       '@ringstack/core':
         specifier: workspace:*
         version: link:../../../packages/core
+      '@solana-program/system':
+        specifier: 0.14.1
+        version: 0.14.1(@solana/kit@8.6.0(typescript@5.9.3))
       '@solana/kit':
         specifier: ^8.6.0
         version: 8.6.0(typescript@5.9.3)
@@ -384,6 +387,9 @@ importers:
       '@ringstack/core':
         specifier: workspace:*
         version: link:../../../packages/core
+      '@solana-program/system':
+        specifier: 0.14.1
+        version: 0.14.1(@solana/kit@8.6.0(typescript@5.9.3))
       '@solana/kit':
         specifier: ^8.6.0
         version: 8.6.0(typescript@5.9.3)
