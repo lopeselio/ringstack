@@ -23,7 +23,7 @@ import { DepositAsset, depositInstruction } from "@heliuslabs/spr/interface";
 import { CompressedShieldedAddress, ViewingKey, randomBlinding } from "@heliuslabs/spr/keypair";
 import { ProgramOwner, ShieldedPda, bindProgramTransaction, type ProgramWalletUtxo } from "@heliuslabs/spr/program";
 import { AssetRegistry } from "@heliuslabs/spr/transaction";
-import { clientConfigFromEnv, loadShieldedKeypair, parseSolanaKeypairJson, type Network } from "@ringstack/core";
+import { chainTime, clientConfigFromEnv, loadShieldedKeypair, parseSolanaKeypairJson, type Network } from "@ringstack/core";
 import {
   SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   address,
@@ -245,9 +245,8 @@ export class EscrowDesk {
     return { ...cache, chainTime: chainTime.toString(), escrow, busy: this.#busy, log: [...this.log].reverse() };
   }
 
-  async #chainTime(): Promise<bigint> {
-    const slot = await this.client.solanaRpc.getSlot({ commitment: "confirmed" }).send();
-    return BigInt((await this.client.solanaRpc.getBlockTime(slot).send()) ?? 0n);
+  #chainTime(): Promise<bigint> {
+    return chainTime(this.client.solanaRpc);
   }
 
   get #slot(): bigint {

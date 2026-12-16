@@ -15,7 +15,7 @@ import { bytesToBigInt } from "@heliuslabs/spr/internal";
 import { randomBlinding, solanaOwnerIdentity } from "@heliuslabs/spr/keypair";
 import { ProgramOwner, ShieldedPda, bindProgramTransaction, type ProgramWalletUtxo } from "@heliuslabs/spr/program";
 import { AssetRegistry } from "@heliuslabs/spr/transaction";
-import { clientConfigFromEnv, fund, returnFunds } from "@ringstack/core";
+import { chainTime as readChainTime, clientConfigFromEnv, fund, returnFunds } from "@ringstack/core";
 import { SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM, address, getAddressEncoder, isSolanaError } from "@solana/kit";
 
 import {
@@ -65,10 +65,7 @@ const wasm = loadWasm();
 using lockProver = new ProgramProver(wasm, "lock");
 using releaseProver = new ProgramProver(wasm, "release");
 
-const chainTime = async () => {
-  const slot = await client.solanaRpc.getSlot({ commitment: "confirmed" }).send();
-  return BigInt((await client.solanaRpc.getBlockTime(slot).send()) ?? 0n);
-};
+const chainTime = () => readChainTime(client.solanaRpc);
 
 const creator = ShieldedKeypair.generate();
 const signer = creator.toSolanaSigner();
