@@ -72,7 +72,11 @@ switch (command) {
   }
   case "stats": {
     const cache = load(values.events);
-    const stats = analyze(cache.events, { network: cache.network, windowSecs: Number(values["window-hours"]) * 3600 });
+    const stats = analyze(cache.events, {
+      network: cache.network,
+      windowSecs: Number(values["window-hours"]) * 3600,
+      vault: String(await getSolInterfaceAddress()),
+    });
     save(values.out, stats);
     const w = stats.withdrawals;
     const pct = (n: number) => (stats.totals.withdrawals ? `${((100 * n) / stats.totals.withdrawals).toFixed(0)}%` : "–");
