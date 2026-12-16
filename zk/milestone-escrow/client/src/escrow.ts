@@ -1,14 +1,14 @@
 /**
  * Client for the milestone escrow program. Built from the template client
  * (zk/template/client): each instruction's program transaction comes from the
- * wasm circuits, is proved with the committed keys, gets the pool's proof
- * from the SDK's prover, and goes out as one verify-and-CPI instruction.
+ * wasm circuits, is proved with the circuit's proving key (`ProgramProver` in
+ * wasm.ts), gets the pool's proof from the SDK's prover, and goes out as one
+ * verify-and-CPI instruction.
  */
-import { readFileSync } from "node:fs";
-
 import { SOL_MINT } from "@heliuslabs/spr";
 import { atSlot, type PaginationToken, type SprClient } from "@heliuslabs/spr/client";
 import { encodeTransactInstructionData, type TransactInstructionData } from "@heliuslabs/spr/interface";
+import { bytesToBigInt } from "@heliuslabs/spr/internal";
 import {
   bytes32,
   bytes64,
@@ -51,7 +51,7 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 
-import type { CompressedGroth16Proof, DataUtxo, EscrowTerms, EscrowWasm, Proof } from "./wasm.ts";
+import type { CompressedGroth16Proof, DataUtxo, EscrowTerms, EscrowWasm, Slots } from "./wasm.ts";
 
 /** `declare_id!` in zk/milestone-escrow/src/lib.rs. */
 export const ESCROW_PROGRAM_ID = address("BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG");
@@ -70,8 +70,6 @@ const TAG = { create: 0, release: 1, refund: 2 } as const;
 const AUTHORITY_SEED = "milestone_authority";
 const TRANSACT_COMPUTE_UNIT_LIMIT = 1_400_000;
 const LOADED_ACCOUNTS_DATA_SIZE_LIMIT = 64 * 1024 * 1024;
-const KEYS = new URL("../../keys/", import.meta.url);
-const NO_SIGNER = new Array<number>(32).fill(0);
 const addressEncoder = getAddressEncoder();
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
@@ -97,18 +95,24 @@ export function identityOf(account: Address): Uint8Array {
   return solanaOwnerIdentity(Uint8Array.from(addressEncoder.encode(account)));
 }
 
+/** A field element's 32 canonical bytes as the decimal string the circuit takes. */
+export function fieldOf(bytes: Uint8Array): string {
+  return bytesToBigInt(bytes).toString();
+}
+
 /**
  * The approver slots for a set of addresses, zero-padded: the committed
  * approver set at create, and at release the signers *in the same order as
  * their signer accounts*, since the program fills the public slots in
  * account order.
  */
-export function approverSlots(approvers: readonly Address[]): number[][] {
+export function approverSlots(approvers: readonly Address[]): Slots {
   if (approvers.length > APPROVERS) throw new Error(`at most ${APPROVERS} approvers`);
-  return Array.from({ length: APPROVERS }, (_, i) => {
+  const [a, b, c] = Array.from({ length: APPROVERS }, (_, i) => {
     const approver = approvers[i];
-    return approver === undefined ? [...NO_SIGNER] : Array.from(identityOf(approver));
+    return approver === undefined ? "0" : fieldOf(identityOf(approver));
   });
+  return { a: a ?? "0", b: b ?? "0", c: c ?? "0" };
 }
 
 export function sendAndConfirmFactory(
@@ -270,31 +274,6 @@ export function openEscrows(
     nullifierKey.destroy();
   }
   return [...escrows.values()];
-}
-
-export type Circuit = "create" | "release" | "refund";
-
-type WasmProver = ReturnType<EscrowWasm["CreateProver"]["fromKey"]>;
-const provers = new WeakMap<EscrowWasm, Map<Circuit, WasmProver>>();
-
-/** The prover for `circuit`, loaded once per wasm module from the committed key and its digest. */
-function proverFor(wasm: EscrowWasm, circuit: Circuit): WasmProver {
-  let loaded = provers.get(wasm);
-  if (loaded === undefined) provers.set(wasm, (loaded = new Map()));
-  const cached = loaded.get(circuit);
-  if (cached !== undefined) return cached;
-  const key = readFileSync(new URL(`${circuit}.pk`, KEYS));
-  const digest = readFileSync(new URL(`${circuit}.pk.sha256`, KEYS), "utf8").trim().split(/\s+/)[0];
-  if (digest === undefined || !/^[0-9a-f]{64}$/i.test(digest)) throw new Error(`bad digest for ${circuit}.pk`);
-  const Prover = { create: wasm.CreateProver, release: wasm.ReleaseProver, refund: wasm.RefundProver }[circuit];
-  const prover = Prover.fromKey(key, Uint8Array.from(Buffer.from(digest, "hex")));
-  loaded.set(circuit, prover);
-  return prover;
-}
-
-/** Proves a program transaction with the committed key for `circuit`. */
-export function prove(wasm: EscrowWasm, circuit: Circuit, proofInputs: Uint8Array): Proof {
-  return proverFor(wasm, circuit).prove(proofInputs);
 }
 
 interface ProgramTransactInput {

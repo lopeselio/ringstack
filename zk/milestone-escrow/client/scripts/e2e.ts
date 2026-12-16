@@ -19,7 +19,7 @@ import { DepositAsset, depositInstruction } from "@heliuslabs/spr/interface";
 import { CompressedShieldedAddress, ViewingKey, randomBlinding } from "@heliuslabs/spr/keypair";
 import { ProgramOwner, ShieldedPda, bindProgramTransaction } from "@heliuslabs/spr/program";
 import { AssetRegistry } from "@heliuslabs/spr/transaction";
-import { clientConfigFromEnv, fund } from "../src/env.ts";
+import { clientConfigFromEnv, fund, returnFunds } from "@ringstack/core";
 import {
   SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   address,
@@ -37,9 +37,9 @@ import {
   approverSlots,
   createInstruction,
   escrowAuthority,
+  fieldOf,
   identityOf,
   openEscrows,
-  prove,
   refundInstruction,
   releaseInstruction,
   sendAndConfirmFactory,
@@ -47,7 +47,7 @@ import {
   taggedTransactions,
   total,
 } from "../src/escrow.ts";
-import { loadWasm } from "../src/wasm.ts";
+import { EscrowProvers, loadWasm } from "../src/wasm.ts";
 
 const DEPOSITS = [6_000_000n, 6_000_000n] as const;
 const AMOUNT = 9_000_000n;
@@ -59,7 +59,7 @@ function check(cond: boolean, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const same = (a: Uint8Array | number[], b: Uint8Array | number[]) => Buffer.from(a).equals(Buffer.from(b));
+const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
 
 function customError(error: unknown): number | undefined {
   for (let e: unknown = error; e !== undefined && e !== null; e = (e as { cause?: unknown }).cause) {
@@ -89,7 +89,8 @@ const client = await createSprClient(clientConfigFromEnv());
 const programId = process.env["ESCROW_PROGRAM_ID"] ? address(process.env["ESCROW_PROGRAM_ID"]) : ESCROW_PROGRAM_ID;
 const program = await client.solanaRpc.getAccountInfo(programId, { encoding: "base64" }).send();
 check(program.value?.executable === true, `no program deployed at ${programId} on this network`);
-const wasm = await loadWasm();
+const wasm = loadWasm();
+using provers = new EscrowProvers(wasm);
 
 const chainTime = async () => {
   const slot = await client.solanaRpc.getSlot({ commitment: "confirmed" }).send();
@@ -106,8 +107,8 @@ const escrowKey = ViewingKey.generate();
 const payeeEscrowKey = ViewingKey.fromBytes(escrowKey.secretBytes());
 const [a, b, c] = await Promise.all([generateKeyPairSigner(), generateKeyPairSigner(), generateKeyPairSigner()]);
 try {
-  await fund(client, funderSigner.address, 40_000_000n);
-  await fund(client, payeeSigner.address, 10_000_000n); // fees for the release the payee sends
+  await fund(client, funderSigner, 40_000_000n);
+  await fund(client, payeeSigner, 10_000_000n); // fees for the release the payee sends
   const send = sendAndConfirmFactory(client, funderSigner);
   const assets = new AssetRegistry();
   const buildCreate = bindProgramTransaction(wasm.createTransaction, { assets });
@@ -118,8 +119,9 @@ try {
   const sender = funderAddress.toBytes();
   const authority = await escrowAuthority(funderSigner.address, programId);
   const escrowOwner = authority.address(escrowKey.publicKey()).toBytes();
-  const funderIdentity = identityOf(funderSigner.address);
-  const payeeHash = CompressedShieldedAddress.fromAddress(payeeAddress).hash();
+  // Field elements cross into the circuit as decimal strings.
+  const funderIdentity = fieldOf(identityOf(funderSigner.address));
+  const payeeHash = fieldOf(CompressedShieldedAddress.fromAddress(payeeAddress).hash());
   const funderTags = [funderAddress.confidentialViewTag(), authority.ownerTag()];
   const txContext = () => ({ blindingSeed: randomBlinding(), outputTreeId: client.treeId });
   const pdaSigner = (key: ViewingKey) =>
@@ -142,6 +144,8 @@ try {
   const deposited = await spendableSol(client, funder, await taggedTransactions(client, funderTags, depositSlot), assets);
   check(total(deposited) === 12_000_000n, `deposited ${total(deposited)}`);
 
+  const slots = approverSlots([a.address, b.address, c.address]);
+  const approvers = { approverA: slots.a, approverB: slots.b, approverC: slots.c };
   const create = async (deadline: bigint) => {
     const tx = await buildCreate(
       {
@@ -150,7 +154,7 @@ try {
           tokenUtxosAssetA: [...deposited],
           amount: AMOUNT,
           payee: payeeHash,
-          approvers: approverSlots([a.address, b.address, c.address]),
+          ...approvers,
           threshold: THRESHOLD,
           tranche: TRANCHE,
         },
@@ -159,7 +163,7 @@ try {
       sender,
       funderSigner.address,
     );
-    const proof = prove(wasm, "create", tx.proofInputs);
+    const proof = provers.create.prove(tx);
     const transact = await client.proveTransact(tx.transaction.encryptWithKeys(funder), [funder]);
     const slot = await send([
       await createInstruction({
@@ -193,13 +197,18 @@ try {
   let escrow = await escrowNow(createSlot);
   check(escrow !== undefined, "no escrow after create");
   check(escrow.utxo.utxo.amount === AMOUNT, `escrow holds ${escrow.utxo.utxo.amount}`);
-  check(same(escrow.utxo.utxoHash, createTx.transaction.outputHashes[CREATE_ESCROW_SLOT] ?? []), "the escrow is create's output");
-  check(same(escrow.data.payee, payeeHash) && escrow.data.tranche === TRANCHE && escrow.data.threshold === THRESHOLD, "committed terms");
+  check(same(escrow.utxo.utxoHash, createTx.transaction.outputHashes[CREATE_ESCROW_SLOT] ?? new Uint8Array()), "the escrow is create's output");
+  check(escrow.data.payee === payeeHash && escrow.data.tranche === TRANCHE && escrow.data.threshold === THRESHOLD, "committed terms");
   console.log(`created: ${AMOUNT} escrowed, ${TRANCHE} per milestone, ${THRESHOLD} of 3 approvers, refundable after ${deadline}`);
 
   /** Who builds and pays for a release: anyone holding the escrow's viewing key. */
   const funderBuilds = { keypair: funder, signer: funderSigner, key: escrowKey, send };
   const payeeBuilds = { keypair: payee, signer: payeeSigner, key: payeeEscrowKey, send: sendAndConfirmFactory(client, payeeSigner) };
+
+  const signerSlots = (signers: readonly TransactionSigner[]) => {
+    const { a, b, c } = approverSlots(signers.map((s) => s.address));
+    return { signerA: a, signerB: b, signerC: c };
+  };
 
   /** Builds, proves and sends a release; `provedFor` lets a test lie about who signs. */
   const release = async (
@@ -211,12 +220,12 @@ try {
     const tx = await buildRelease(
       {
         private: { txContext: txContext(), escrow: escrow.utxo, terms: escrow.data, payee: payeeAddress.toBytes(), escrowOwner },
-        public: { deadline, funderIdentity, signers: approverSlots(provedFor.map((s) => s.address)) },
+        public: { deadline, funderIdentity, ...signerSlots(provedFor) },
       },
       builder.keypair.shieldedAddress().toBytes(),
       builder.signer.address,
     );
-    const proof = prove(wasm, "release", tx.proofInputs);
+    const proof = provers.release.prove(tx);
     const pda = pdaSigner(builder.key);
     const transact = await client
       .proveTransact(tx.transaction.encryptWithKeys(builder.keypair), [pda])
@@ -243,7 +252,7 @@ try {
       sender,
       funderSigner.address,
     );
-    const proof = prove(wasm, "refund", tx.proofInputs);
+    const proof = provers.refund.prove(tx);
     const pda = pdaSigner(escrowKey);
     const transact = await client.proveTransact(tx.transaction.encryptWithKeys(funder), [pda]).finally(() => pda.destroy());
     return send([
@@ -278,6 +287,7 @@ try {
   // 12M deposited - 9M escrowed + 3M refunded.
   check(funderBalance === 6_000_000n, `funder balance after refund ${funderBalance}`);
   console.log(`refund → funder has ${funderBalance} back in the pool; no escrow open`);
+  console.log(`returned ${await returnFunds(client)} lamports to the funder`);
   console.log("ok: create, two 2-of-3 releases (one built by the payee), signer binding, three deadline checks, refund");
 } finally {
   escrowKey.destroy();
