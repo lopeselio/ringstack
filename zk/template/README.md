@@ -68,7 +68,7 @@ ZOLANA_NETWORK=devnet ZOLANA_FUNDER_KEYPAIR=.devnet/funder.json \
   pnpm --filter @ringstack/zk-template-client e2e
 ```
 
-This repo's deployment is `EuTgaLMcDmiRnLK4v6MzzbpPoT9tJTLFL8P6B5okb4ej` on devnet. The first deployment, `3bzWnoteJaH7kD6Jron7Lb1ABfQxLGSqcEzRr3Zy6cAi` (spr-program 0.8, SBPF v0), is closed.
+This repo's deployment is `EuTgaLMcDmiRnLK4v6MzzbpPoT9tJTLFL8P6B5okb4ej` on devnet, upgraded to the 0.11 build on 2026-12-17; the e2e passed against it the same day, with `@heliuslabs/spr` 0.10.0-alpha passing the prover's attestation through. The first deployment, `3bzWnoteJaH7kD6Jron7Lb1ABfQxLGSqcEzRr3Zy6cAi` (spr-program 0.8, SBPF v0), is closed.
 
 A 72 KB program locks about 0.19 SOL of rent; `solana program close` returns it. The e2e deposits 0.01 SOL into the pool, locks 0.007 SOL until about 40 seconds later, checks that a release before then is refused onchain with `NotYetUnlocked` (9005), waits, releases, and checks the balance is whole and no vault is open. The pool's proofs come from Helius's devnet prover; the program's proofs are made locally from `keys/`. The leftover SOL goes back to the funder at the end.
 
