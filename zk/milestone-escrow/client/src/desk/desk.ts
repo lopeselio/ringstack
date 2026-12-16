@@ -23,9 +23,7 @@ import { DepositAsset, depositInstruction } from "@heliuslabs/spr/interface";
 import { CompressedShieldedAddress, ViewingKey, randomBlinding } from "@heliuslabs/spr/keypair";
 import { ProgramOwner, ShieldedPda, bindProgramTransaction, type ProgramWalletUtxo } from "@heliuslabs/spr/program";
 import { AssetRegistry } from "@heliuslabs/spr/transaction";
-import { type Network } from "@ringstack/core";
-
-import { clientConfigFromEnv, loadShieldedKeypair, parseSolanaKeypairJson } from "../env.ts";
+import { clientConfigFromEnv, loadShieldedKeypair, parseSolanaKeypairJson, type Network } from "@ringstack/core";
 import {
   SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   address,
@@ -44,9 +42,9 @@ import {
   approverSlots,
   createInstruction,
   escrowAuthority,
+  fieldOf,
   identityOf,
   openEscrows,
-  prove,
   refundInstruction,
   releaseInstruction,
   sendAndConfirmFactory,
@@ -54,9 +52,12 @@ import {
   taggedTransactions,
   total,
 } from "../escrow.ts";
-import { loadWasm, type DataUtxo, type EscrowTerms, type EscrowWasm } from "../wasm.ts";
+import { EscrowProvers, loadWasm, type DataUtxo, type EscrowTerms, type EscrowWasm, type Slots } from "../wasm.ts";
 
 type Client = Awaited<ReturnType<typeof createSprClient>>;
+
+const approverFields = ({ a, b, c }: Slots) => ({ approverA: a, approverB: b, approverC: c });
+const signerFields = ({ a, b, c }: Slots) => ({ signerA: a, signerB: b, signerC: c });
 export type ApproverId = "a" | "b" | "c";
 export const APPROVER_IDS: readonly ApproverId[] = ["a", "b", "c"];
 const CREATE_MAX_INPUTS = 5;
@@ -183,6 +184,7 @@ export class EscrowDesk {
     readonly programId: Address,
     private readonly client: Client,
     private readonly wasm: EscrowWasm,
+    private readonly provers: EscrowProvers,
     private readonly funder: ShieldedKeypair,
     private readonly payee: ShieldedKeypair,
     private readonly approvers: Readonly<Record<ApproverId, KeyPairSigner>>,
@@ -201,7 +203,8 @@ export class EscrowDesk {
     const client = await createSprClient(clientConfigFromEnv());
     const program = await client.solanaRpc.getAccountInfo(programId, { encoding: "base64" }).send();
     if (program.value?.executable !== true) throw new Error(`no escrow program deployed at ${programId} on ${network}`);
-    const wasm = await loadWasm();
+    const wasm = loadWasm();
+    const provers = new EscrowProvers(wasm);
     const funder = await loadShieldedKeypair(join(dir, "funder.json"));
     const payee = await loadShieldedKeypair(join(dir, "payee.json"));
     const approver = async (id: ApproverId) => {
@@ -217,7 +220,7 @@ export class EscrowDesk {
     const escrowFile = existsSync(escrowPath) ? (JSON.parse(readFileSync(escrowPath, "utf8")) as EscrowFile) : null;
     const logPath = join(dir, "log.json");
     const log = existsSync(logPath) ? (JSON.parse(readFileSync(logPath, "utf8")) as LogEntry[]) : [];
-    return new EscrowDesk(dir, network, programId, client, wasm, funder, payee, approvers, authority, vault, desk, escrowFile, log);
+    return new EscrowDesk(dir, network, programId, client, wasm, provers, funder, payee, approvers, authority, vault, desk, escrowFile, log);
   }
 
   // ---- reads ------------------------------------------------------------------------------------------
@@ -319,7 +322,7 @@ export class EscrowDesk {
         expired: chainTime > BigInt(f.deadline),
         payeeMatches:
           escrow === undefined ||
-          Buffer.from(escrow.data.payee).equals(Buffer.from(CompressedShieldedAddress.fromAddress(this.payee.shieldedAddress()).hash())),
+          escrow.data.payee === fieldOf(CompressedShieldedAddress.fromAddress(this.payee.shieldedAddress()).hash()),
       };
     }
     this.#cachedAt = Date.now();
@@ -484,18 +487,18 @@ export class EscrowDesk {
               txContext: this.#txContext(),
               tokenUtxosAssetA: inputs,
               amount,
-              payee: CompressedShieldedAddress.fromAddress(this.payee.shieldedAddress()).hash(),
-              approvers: approverSlots(ids),
+              payee: fieldOf(CompressedShieldedAddress.fromAddress(this.payee.shieldedAddress()).hash()),
+              ...approverFields(approverSlots(ids)),
               threshold,
               tranche,
             },
-            public: { escrowOwner: this.authority.address(escrowKey.publicKey()).toBytes(), funderIdentity: identityOf(funderSigner.address), deadline },
+            public: { escrowOwner: this.authority.address(escrowKey.publicKey()).toBytes(), funderIdentity: fieldOf(identityOf(funderSigner.address)), deadline },
           },
           this.funder.shieldedAddress().toBytes(),
           funderSigner.address,
         );
         this.#step("Proving the terms (Groth16)");
-        const proof = prove(this.wasm, "create", tx.proofInputs);
+        const proof = this.provers.create.prove(tx);
         this.#step("Proving the pool transaction");
         const transact = await this.client.proveTransact(tx.transaction.encryptWithKeys(this.funder), [this.funder]);
         const entry = await this.#attempt(
@@ -573,15 +576,15 @@ export class EscrowDesk {
             },
             public: {
               deadline,
-              funderIdentity: identityOf(this.funder.toSolanaSigner().address),
-              signers: approverSlots(provedFor.map((id) => this.approvers[id].address)),
+              funderIdentity: fieldOf(identityOf(this.funder.toSolanaSigner().address)),
+              ...signerFields(approverSlots(provedFor.map((id) => this.approvers[id].address))),
             },
           },
           builder.shieldedAddress().toBytes(),
           builderSigner.address,
         );
         this.#step(forged ? "Proving a release that claims a missing approval" : "Proving the release (Groth16)");
-        const proof = prove(this.wasm, "release", tx.proofInputs);
+        const proof = this.provers.release.prove(tx);
         this.#step("Proving the pool transaction");
         const pda = this.#pdaSigner(key);
         const transact = await this.client.proveTransact(tx.transaction.encryptWithKeys(builder), [pda]).finally(() => pda.destroy());
@@ -629,13 +632,13 @@ export class EscrowDesk {
         const tx = await bindProgramTransaction(this.wasm.refundTransaction, { assets })(
           {
             private: { txContext: this.#txContext(), escrow: escrow.utxo, terms: escrow.data },
-            public: { deadline, funderIdentity: identityOf(funderSigner.address) },
+            public: { deadline, funderIdentity: fieldOf(identityOf(funderSigner.address)) },
           },
           this.funder.shieldedAddress().toBytes(),
           funderSigner.address,
         );
         this.#step("Proving the refund (Groth16)");
-        const proof = prove(this.wasm, "refund", tx.proofInputs);
+        const proof = this.provers.refund.prove(tx);
         this.#step("Proving the pool transaction");
         const pda = this.#pdaSigner(key);
         const transact = await this.client.proveTransact(tx.transaction.encryptWithKeys(this.funder), [pda]).finally(() => pda.destroy());
