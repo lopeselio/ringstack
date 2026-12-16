@@ -9,7 +9,9 @@
   },
   "scripts": {
     "e2e": "tsx --env-file-if-exists=../../../.env scripts/e2e.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "desk": "tsx --env-file-if-exists=../../../.env src/desk/main.ts",
+    "desk:setup": "tsx --env-file-if-exists=../../../.env scripts/desk-setup.ts"
   },
   "dependencies": {
     "@heliuslabs/spr": "0.9.0-alpha",

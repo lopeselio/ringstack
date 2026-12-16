@@ -16,6 +16,7 @@ test-ledger/
 
 # Checkout demo state (keys, databases)
 .demo/
+.desk/
 *.db
 *.db-wal
 *.db-shm
