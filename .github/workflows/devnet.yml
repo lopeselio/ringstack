@@ -1,10 +1,12 @@
 name: devnet
 
-# End-to-end suites against Solana devnet (zolana 0.8, Helius gateway, attested
-# prover). Needs two repository secrets:
+# End-to-end suites against Solana devnet (Helius gateway, attested prover).
+# Needs two repository secrets:
 #   API_KEY                 Helius API key
 #   DEVNET_FUNDER_KEYPAIR   JSON keypair (Solana CLI format) holding devnet SOL
-# One run spends about 0.9 SOL on fees, rent and test deposits.
+# One run spends about 0.34 SOL on fees, rent and test deposits (see
+# docs/devnet.md); the ZK programs' runs add about 0.03 SOL. They use the deployed programs and do
+# not redeploy.
 on:
   workflow_dispatch:
   schedule:
@@ -44,5 +46,79 @@ jobs:
       - run: pnpm --filter @ringstack/payroll e2e
       - run: pnpm --filter @ringstack/paywall-demo e2e
       - run: pnpm --filter @ringstack/agent-mcp smoke
+      - if: always()
+        run: rm -f .devnet/funder.json
+
+  # The ZK template and milestone escrow against their deployed programs. Their
+  # clients prove with wasm modules the 0.11 CLI builds from the committed keys.
+  # After the suites above, so one funder never pays for two jobs at once.
+  zk-e2e:
+    needs: e2e
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ZOLANA_NETWORK: devnet
+      API_KEY: ${{ secrets.API_KEY }}
+      ZOLANA_FUNDER_KEYPAIR: ${{ github.workspace }}/.devnet/funder.json
+      SPR_PROGRAM_TAG: spr-program-v0.11.0
+      WASM_PACK_VERSION: 0.13.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # rustup reads zk/rust-toolchain.toml (1.98.1) on first use.
+      - working-directory: zk
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustup target add wasm32-unknown-unknown
+      # Building the CLI takes about 20 minutes, so it is cached per tag, and
+      # saved as soon as it is built so a failing e2e doesn't discard it.
+      - id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.zk-tools
+          key: zk-tools-${{ runner.os }}-${{ env.SPR_PROGRAM_TAG }}-wasm-pack-${{ env.WASM_PACK_VERSION }}
+      - if: steps.tools.outputs.cache-hit != 'true'
+        working-directory: zk
+        run: |
+          cargo install --git https://github.com/helius-labs/privacy-rings --tag "$SPR_PROGRAM_TAG" spr-cli --locked --root ~/.zk-tools
+          cargo install wasm-pack --version "$WASM_PACK_VERSION" --locked --root ~/.zk-tools
+      - if: steps.tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.zk-tools
+          key: ${{ steps.tools.outputs.cache-primary-key }}
+      - run: echo "$HOME/.zk-tools/bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: zk
+      # The CLI reuses the committed keys it finds in target/zk/<crate>/ while
+      # the circuits are unchanged, and --check fails if they don't match.
+      - name: Build the wasm provers
+        working-directory: zk
+        run: |
+          mkdir -p target/zk/zk-template target/zk/milestone-escrow
+          cp -r template/keys/lock template/keys/release target/zk/zk-template/
+          cp -r milestone-escrow/keys/create milestone-escrow/keys/release milestone-escrow/keys/refund target/zk/milestone-escrow/
+          for crate in zk-template milestone-escrow; do
+            zolana build-zk-program -p "$crate" --single-threaded --wasm-target nodejs --skip-sbf
+            zolana build-zk-program -p "$crate" --check
+          done
+      - name: Write funder keypair
+        env:
+          DEVNET_FUNDER_KEYPAIR: ${{ secrets.DEVNET_FUNDER_KEYPAIR }}
+        run: |
+          test -n "$API_KEY" || { echo "missing secret API_KEY"; exit 1; }
+          test -n "$DEVNET_FUNDER_KEYPAIR" || { echo "missing secret DEVNET_FUNDER_KEYPAIR"; exit 1; }
+          umask 077
+          mkdir -p .devnet
+          printf '%s' "$DEVNET_FUNDER_KEYPAIR" > .devnet/funder.json
+      - run: pnpm --filter @ringstack/zk-template-client e2e
+      - run: pnpm --filter @ringstack/milestone-escrow-client e2e
       - if: always()
         run: rm -f .devnet/funder.json
