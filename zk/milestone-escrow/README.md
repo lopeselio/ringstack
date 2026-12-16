@@ -12,7 +12,7 @@ A funder locks a private balance for a payee. Each release pays one tranche when
 
 A release re-creates the remainder under the same terms, so the escrow lives in one UTXO until the refund closes it. Releases (and creates) run while `now <= deadline`, the refund once `now > deadline`, so every second belongs to exactly one side; a unit test checks the two program checks are complements.
 
-> **Not working on devnet since 2026-12-16.** Devnet's pool now requires the prover's attestation on every proof, and this program can't pass one through until upstream publishes an `spr-program` release that carries it. See [the SDK 0.10 cutover](../../docs/devnet.md#sdk-010-cutover-2026-12-16).
+> **Not working on devnet since 2026-12-16, and not buildable from this tree.** Devnet's pool now requires the prover's attestation on every proof, which needs `spr-program` 0.11 (see [the SDK 0.10 cutover](../../docs/devnet.md#sdk-010-cutover-2026-12-16)). The rest of `zk/` has moved to 0.11, so this crate is out of the workspace, and the 0.8 gadget harness and `zk/vendor` patch it depends on are gone. The build steps below work at commit `edafbc5` until the escrow's own port lands.
 
 ## Who can see and release the escrow
 
