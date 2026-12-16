@@ -20,7 +20,7 @@ Each entry in the activity log shows what the chain shows: who signed, and wheth
 Needs the escrow program on devnet (see [deploy](../../zk/milestone-escrow#build-deploy-run-on-devnet)) and its wasm module built.
 
 ```bash
-# Once: five fresh keys in zk/milestone-escrow/client/.desk/, funded from your devnet funder (about 0.16 SOL)
+# Once: five fresh keys in zk/milestone-escrow/client/.desk/, funded from your devnet funder (about 0.21 SOL)
 ZOLANA_NETWORK=devnet ZOLANA_FUNDER_KEYPAIR=$PWD/.devnet/funder.json \
   pnpm --filter @ringstack/milestone-escrow-client desk:setup
 
