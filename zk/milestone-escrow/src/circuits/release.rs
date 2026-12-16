@@ -1,37 +1,29 @@
 use ringstack_zk_gadgets::threshold::assert_threshold;
-use spr_keypair::ShieldedAddress;
-use spr_program::ZkProgramCircuit;
+use spr_program::circuit::Utxo;
 use spr_program::{
     circuit::{
-        Assert, CheckedTransaction, Circuit, ConfidentialTransaction, DataUtxo, PublicInputs,
+        require, require_eq, CheckedTransaction, ConfidentialTransaction, DataUtxo, PublicInputs,
         TokenUtxos, UtxoTrait,
     },
-    conversion::ProofInput,
     CircuitError, TxContext,
 };
-use spr_transaction::WalletUtxo;
+use spr_program::{input, Field, ShieldedAddress, ZkProgram};
 
 use super::EscrowTerms;
 use crate::APPROVERS;
 
-pub mod rule {
-    pub const NOT_FUNDERS_ESCROW: &str = "the escrow is not this funder's";
-    pub const NOT_ESCROW_DEADLINE: &str = "the deadline is not the escrow's";
-    pub const NOT_ESCROW_PAYEE: &str = "the payee is not the escrow's";
-    pub const NOT_ESCROW_ADDRESS: &str = "the remainder is not re-created at the escrow's address";
-    pub const EMPTY_ESCROW: &str = "the escrow has nothing left to release";
-}
-
-#[derive(Clone, ZkProgramCircuit)]
+#[input]
+#[derive(ZkProgram)]
 pub struct Release {
     pub private: ReleasePrivateInputs,
     pub public: ReleasePublicInputs,
 }
 
-#[derive(Clone, ProofInput)]
+#[input]
+#[derive(spr_program::ClientInputs)]
 pub struct ReleasePrivateInputs {
     pub tx_context: TxContext,
-    pub escrow: WalletUtxo,
+    pub escrow: Utxo,
     pub terms: EscrowTerms,
     /// Entering as an address registers its viewing key, so the payout is
     /// encrypted to the payee; the circuit checks it is the committed one.
@@ -41,48 +33,53 @@ pub struct ReleasePrivateInputs {
     pub escrow_owner: ShieldedAddress,
 }
 
-#[derive(Clone, PublicInputs)]
+#[input]
+#[derive(PublicInputs)]
 pub struct ReleasePublicInputs {
     /// Checked against the clock by the program: releases close at it.
     pub deadline: u64,
     /// Whose escrow authority PDA signs the transact.
-    pub funder_identity: [u8; 32],
+    pub funder_identity: Field,
     /// Identities of the approvers who signed, zero for an empty slot; the
     /// program computes them from the transaction's signers.
-    pub signers: [[u8; 32]; APPROVERS],
+    pub signer_a: Field,
+    pub signer_b: Field,
+    pub signer_c: Field,
 }
 
-impl Circuit for ReleaseCircuit {
-    type Output = CheckedTransaction;
-
-    fn circuit(&self) -> Result<Self::Output, CircuitError> {
+impl Release {
+    pub fn execute(&self) -> Result<CheckedTransaction, CircuitError> {
         let p = &self.private;
         // Not closed: the remainder stays escrowed under the same terms.
         let mut escrow = DataUtxo::new_mut(&p.escrow, &p.terms)?;
-        escrow
-            .funder
-            .key()
-            .identity()?
-            .assert_equal(&self.public.funder_identity, rule::NOT_FUNDERS_ESCROW)?;
-        self.public
-            .deadline
-            .assert_equal(&escrow.deadline, rule::NOT_ESCROW_DEADLINE)?;
-        p.payee
-            .hash()?
-            .assert_equal(&escrow.payee, rule::NOT_ESCROW_PAYEE)?;
-        p.escrow_owner
-            .hash()?
-            .assert_equal(&escrow.escrow_address, rule::NOT_ESCROW_ADDRESS)?;
+        // The escrow is this funder's.
+        require_eq(escrow.funder.key().identity()?, self.public.funder_identity);
+        // The deadline the program checks is the escrow's.
+        require_eq(self.public.deadline, escrow.deadline);
+        // The payout goes to the escrow's payee.
+        require_eq(p.payee.hash()?, escrow.payee);
+        // The remainder is re-created at the escrow's address.
+        require_eq(p.escrow_owner.hash()?, escrow.escrow_address);
         // The approver set and threshold come from the committed terms, as
         // the gadget's contract requires.
-        let _approvals =
-            assert_threshold(&escrow.approvers, &escrow.threshold, &self.public.signers)?;
+        let signers = [
+            self.public.signer_a,
+            self.public.signer_b,
+            self.public.signer_c,
+        ];
+        let approvers: [Field; APPROVERS] = escrow.approvers();
+        assert_threshold(&approvers, escrow.threshold, &signers);
 
         // One tranche, or what is left when that is less, so no remainder is
         // ever stranded until the refund.
         let remaining = escrow.amount()?;
-        remaining.assert_not_zero(rule::EMPTY_ESCROW)?;
-        let pay = escrow.tranche.min(&remaining)?;
+        // The escrow has something left to release.
+        require(remaining != 0);
+        let pay = if escrow.tranche < remaining {
+            escrow.tranche
+        } else {
+            remaining
+        };
         let mut payout = TokenUtxos::new_init(&p.payee, &escrow.asset());
         escrow.transfer(&mut payout, &pay)?;
 
