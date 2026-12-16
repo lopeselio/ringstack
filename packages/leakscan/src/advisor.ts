@@ -31,16 +31,52 @@ export interface WithdrawalPlan {
   readonly recentSecs?: number;
 }
 
+/**
+ * What the advice depends on. `adviseWithdrawal` derives these from a full event history; a browser can
+ * get them from the published stats (same-amount count) plus a lookup of the user's own addresses.
+ */
+export interface WithdrawalFacts {
+  /** Lamports. */
+  readonly amount: bigint;
+  readonly recipient: string;
+  /** Deposits of exactly `amount` in the window, by anyone (including the user). */
+  readonly sameAmountDeposits: number;
+  /** The user's own deposits: amount (lamports) and age in seconds. */
+  readonly myDeposits: readonly { readonly amount: string; readonly ageSecs: number }[];
+  /** Addresses the user deposited from. */
+  readonly myDepositAddresses: readonly string[];
+  /** Withdrawals the recipient already received. */
+  readonly recipientWithdrawals: number;
+  /** Window for an amount match; default 7 days. */
+  readonly windowSecs?: number;
+  /** Deposits younger than this are "recent"; default 24 hours. */
+  readonly recentSecs?: number;
+}
+
 export function adviseWithdrawal(events: readonly PoolEvent[], plan: WithdrawalPlan): Advice {
   const now = Math.floor((plan.now ?? new Date()).getTime() / 1000);
   const window = plan.windowSecs ?? 7 * 24 * 3600;
-  const recent = plan.recentSecs ?? 24 * 3600;
   const mine = new Set(plan.myDepositAddresses);
   const amount = plan.amount.toString();
-
   const deposits = events.filter((e) => e.kind === "deposit" && e.time <= now);
-  const sameAmount = deposits.filter((e) => e.amount === amount && now - e.time <= window);
-  const myDeposits = deposits.filter((e) => mine.has(e.address));
+  return adviseFromFacts({
+    amount: plan.amount,
+    recipient: plan.recipient,
+    sameAmountDeposits: deposits.filter((e) => e.amount === amount && now - e.time <= window).length,
+    myDeposits: deposits.filter((e) => mine.has(e.address)).map((e) => ({ amount: e.amount, ageSecs: now - e.time })),
+    myDepositAddresses: plan.myDepositAddresses,
+    recipientWithdrawals: events.filter((e) => e.kind === "withdrawal" && e.address === plan.recipient).length,
+    windowSecs: window,
+    ...(plan.recentSecs === undefined ? {} : { recentSecs: plan.recentSecs }),
+  });
+}
+
+export function adviseFromFacts(f: WithdrawalFacts): Advice {
+  const window = f.windowSecs ?? 7 * 24 * 3600;
+  const recent = f.recentSecs ?? 24 * 3600;
+  const amount = f.amount.toString();
+  const myDeposits = f.myDeposits;
+  const mine = new Set(f.myDepositAddresses);
 
   const warnings: { code: AdviceCode; message: string }[] = [];
   if (myDeposits.some((e) => e.amount === amount)) {
@@ -49,25 +85,26 @@ export function adviseWithdrawal(events: readonly PoolEvent[], plan: WithdrawalP
       message: "This is exactly the amount you deposited; amount matching can tie the two together.",
     });
   }
-  if (sameAmount.length === 1 && mine.has(sameAmount[0]!.address)) {
+  // The only same-amount deposit in the window is the user's own.
+  if (f.sameAmountDeposits === 1 && myDeposits.some((e) => e.amount === amount && e.ageSecs <= window)) {
     warnings.push({
       code: "UNIQUE_AMOUNT",
       message: "Your deposit is the only recent deposit of this exact amount, so this withdrawal points straight at it.",
     });
   }
-  if (myDeposits.some((e) => now - e.time <= recent)) {
+  if (myDeposits.some((e) => e.ageSecs <= recent)) {
     warnings.push({
       code: "RECENT_DEPOSIT",
       message: "You deposited within the last day; a quick withdrawal narrows the timing window.",
     });
   }
-  if (mine.has(plan.recipient)) {
+  if (mine.has(f.recipient)) {
     warnings.push({
       code: "RECIPIENT_IS_MY_DEPOSITOR",
       message: "The recipient is an address you deposited from: the funds visibly go back where they came from.",
     });
   }
-  if (events.some((e) => e.kind === "withdrawal" && e.address === plan.recipient)) {
+  if (f.recipientWithdrawals > 0) {
     warnings.push({
       code: "RECIPIENT_REUSED",
       message: "This recipient already received withdrawals; reusing it links those withdrawals together.",
