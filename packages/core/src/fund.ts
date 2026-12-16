@@ -66,20 +66,51 @@ const RETURN_BATCH = 6;
  * Send the whole public balance of every wallet `fund` was given a signer for
  * back to the funder, which pays the fees. Returns the lamports recovered. A
  * no-op without a funder. Call it at the end of a run, after the wallets are done.
+ *
+ * Cleanup never fails a run: a batch that doesn't land is logged and skipped,
+ * and its wallets stay remembered, so calling this again retries them.
  */
 export async function returnFunds(client: SprClient, env: NodeJS.ProcessEnv = process.env): Promise<bigint> {
-  const destination = await funderFromEnv(env);
-  if (destination === undefined || funded.size === 0) return 0n;
-  const wallets = [...funded.values()];
-  funded.clear();
-  const balances = await Promise.all(wallets.map(async (w) => (await client.solanaRpc.getBalance(w.address).send()).value));
-  const owed = wallets.map((wallet, i) => ({ wallet, amount: balances[i] ?? 0n })).filter((w) => w.amount > 0n);
+  if (funded.size === 0) return 0n;
+  let destination: TransactionSigner | undefined;
+  try {
+    destination = await funderFromEnv(env);
+  } catch (error) {
+    console.warn(`returnFunds: funder unavailable, ${funded.size} wallets kept their SOL: ${String(error)}`);
+    return 0n;
+  }
+  if (destination === undefined) return 0n;
+  const to = destination.address;
   const send = sendAndConfirmFactory(client, destination, { computeUnitLimit: 2_000 * RETURN_BATCH });
+  return returnInBatches(
+    funded,
+    async (address) => (await client.solanaRpc.getBalance(address).send()).value,
+    (owed) => send(owed.map(({ wallet, amount }) => getTransferSolInstruction({ source: wallet, destination: to, amount }))),
+  );
+}
+
+/**
+ * Empty `wallets` in batches of `RETURN_BATCH`: read each balance, send the non-zero ones in one
+ * transaction, and forget a batch's wallets only once it lands. A failed batch is logged, kept, and skipped.
+ */
+export async function returnInBatches(
+  wallets: Map<Address, TransactionSigner>,
+  balanceOf: (address: Address) => Promise<bigint>,
+  sendBatch: (owed: readonly { wallet: TransactionSigner; amount: bigint }[]) => Promise<unknown>,
+): Promise<bigint> {
+  const all = [...wallets.values()];
   let recovered = 0n;
-  for (let i = 0; i < owed.length; i += RETURN_BATCH) {
-    const batch = owed.slice(i, i + RETURN_BATCH);
-    await send(batch.map(({ wallet, amount }) => getTransferSolInstruction({ source: wallet, destination: destination.address, amount })));
-    recovered += batch.reduce((sum, w) => sum + w.amount, 0n);
+  for (let i = 0; i < all.length; i += RETURN_BATCH) {
+    const batch = all.slice(i, i + RETURN_BATCH);
+    try {
+      const balances = await Promise.all(batch.map((w) => balanceOf(w.address)));
+      const owed = batch.map((wallet, j) => ({ wallet, amount: balances[j] ?? 0n })).filter((w) => w.amount > 0n);
+      if (owed.length > 0) await sendBatch(owed);
+      for (const w of batch) wallets.delete(w.address);
+      recovered += owed.reduce((sum, w) => sum + w.amount, 0n);
+    } catch (error) {
+      console.warn(`returnFunds: ${batch.length} wallets kept their SOL: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
   return recovered;
 }
