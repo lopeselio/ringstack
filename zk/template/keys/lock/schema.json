@@ -1,0 +1,264 @@
+{
+  "version": 2,
+  "xark": "0.3.1",
+  "circuit": "lock",
+  "inputs": [
+    {
+      "name": "program",
+      "visibility": "private",
+      "type": {
+        "ref": "Lock"
+      }
+    },
+    {
+      "name": "public_hash",
+      "visibility": "public",
+      "type": "field"
+    }
+  ],
+  "types": {
+    "Lock": {
+      "struct": [
+        {
+          "name": "private",
+          "type": {
+            "ref": "LockPrivateInputs"
+          }
+        },
+        {
+          "name": "public",
+          "type": {
+            "ref": "LockPublicInputs"
+          }
+        }
+      ]
+    },
+    "LockPrivateInputs": {
+      "struct": [
+        {
+          "name": "tx_context",
+          "type": {
+            "ref": "TxContext"
+          }
+        },
+        {
+          "name": "token_utxos_asset_a",
+          "type": {
+            "array": {
+              "of": {
+                "ref": "Utxo"
+              },
+              "len": 5
+            }
+          }
+        },
+        {
+          "name": "unlock",
+          "type": {
+            "uint": 64
+          },
+          "packed": {
+            "offset": 0,
+            "bits": 64
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "uint": 64
+          },
+          "packed": {
+            "offset": 64,
+            "bits": 64
+          }
+        }
+      ]
+    },
+    "LockPublicInputs": {
+      "struct": [
+        {
+          "name": "vault_owner",
+          "type": {
+            "ref": "ShieldedAddress"
+          }
+        },
+        {
+          "name": "creator_identity",
+          "type": "field"
+        }
+      ]
+    },
+    "ShieldedAddress": {
+      "struct": [
+        {
+          "name": "owner",
+          "type": {
+            "ref": "UtxoOwner"
+          }
+        },
+        {
+          "name": "viewing_pubkey",
+          "type": {
+            "array": {
+              "of": {
+                "uint": 8
+              },
+              "len": 33
+            }
+          }
+        }
+      ]
+    },
+    "SigningPubkey": {
+      "struct": [
+        {
+          "name": "tag",
+          "type": {
+            "uint": 8
+          }
+        },
+        {
+          "name": "bytes",
+          "type": {
+            "array": {
+              "of": {
+                "uint": 8
+              },
+              "len": 32
+            }
+          }
+        }
+      ]
+    },
+    "TxContext": {
+      "struct": [
+        {
+          "name": "blinding_seed",
+          "type": "field"
+        },
+        {
+          "name": "output_tree_id",
+          "type": {
+            "uint": 16
+          },
+          "packed": {
+            "offset": 0,
+            "bits": 16
+          }
+        },
+        {
+          "name": "uses_output_tree_id",
+          "type": "bool",
+          "packed": {
+            "offset": 16,
+            "bits": 1
+          }
+        }
+      ]
+    },
+    "Utxo": {
+      "struct": [
+        {
+          "name": "domain",
+          "type": {
+            "uint": 16
+          }
+        },
+        {
+          "name": "owner",
+          "type": {
+            "ref": "UtxoOwner"
+          }
+        },
+        {
+          "name": "asset",
+          "type": {
+            "array": {
+              "of": {
+                "uint": 8
+              },
+              "len": 32
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "uint": 64
+          }
+        },
+        {
+          "name": "blinding",
+          "type": "field"
+        },
+        {
+          "name": "data_hash",
+          "type": "field"
+        },
+        {
+          "name": "ring_data_hash",
+          "type": "field"
+        },
+        {
+          "name": "ring_program_id",
+          "type": "field"
+        },
+        {
+          "name": "tree_id",
+          "type": {
+            "uint": 16
+          }
+        },
+        {
+          "name": "meta",
+          "type": {
+            "ref": "UtxoMeta"
+          }
+        }
+      ]
+    },
+    "UtxoMeta": {
+      "struct": [
+        {
+          "name": "nullifier",
+          "type": "field"
+        },
+        {
+          "name": "latest_tree_id",
+          "type": {
+            "uint": 16
+          },
+          "packed": {
+            "offset": 0,
+            "bits": 16
+          }
+        },
+        {
+          "name": "has_latest_tree_id",
+          "type": "bool",
+          "packed": {
+            "offset": 16,
+            "bits": 1
+          }
+        }
+      ]
+    },
+    "UtxoOwner": {
+      "struct": [
+        {
+          "name": "key",
+          "type": {
+            "ref": "SigningPubkey"
+          }
+        },
+        {
+          "name": "nullifier_pk",
+          "type": "field"
+        }
+      ]
+    }
+  },
+  "public_inputs": [
+    "public_hash"
+  ]
+}
