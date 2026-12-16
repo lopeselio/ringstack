@@ -55,7 +55,7 @@ The [milestone escrow](../zk/milestone-escrow) and the [ZK template](../zk/templ
 | checkout demo | manual | order → private payment → ringd webhook → order marked paid, in the browser |
 | verifier page | manual | devnet receipt opened with no API key; both outputs matched the chain |
 
-A full pass of the three suites costs about **0.9 devnet SOL** (rent, fees and test deposits).
+A full nightly pass (the five suites in `devnet.yml`) costs about **0.34 devnet SOL**: rent, fees and the test deposits left in the pool. Each suite ends with `returnFunds`, which sends what its throwaway wallets still hold publicly back to the funder; on 2026-12-16 that returned 0.56 SOL of the 0.9 a pass used to cost. A suite that fails part-way skips it, and those wallets keep their SOL.
 
 ## Privacy limits
 
