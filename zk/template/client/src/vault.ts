@@ -52,7 +52,7 @@ import {
 import type { CompressedGroth16Proof, DataUtxo, Proof, TemplateWasm, VaultTerms } from "./wasm.ts";
 
 /** The program this client talks to: `declare_id!` in zk/template/src/lib.rs. */
-export const TEMPLATE_PROGRAM_ID = address("3bzWnoteJaH7kD6Jron7Lb1ABfQxLGSqcEzRr3Zy6cAi");
+export const TEMPLATE_PROGRAM_ID = address("EuTgaLMcDmiRnLK4v6MzzbpPoT9tJTLFL8P6B5okb4ej");
 /** Output slot of the vault UTXO in a lock transaction. */
 export const VAULT_OUTPUT_SLOT = 1;
 /** `VaultError::NotYetUnlocked`. */
