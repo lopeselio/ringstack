@@ -10,7 +10,7 @@ Deposits into the pool and withdrawals out of it are public: anyone can see the 
 | Round trip | The withdrawal goes to an address that deposited into the pool |
 | Reused recipient | The address already received a withdrawal, which ties the two together |
 
-The published output is **aggregate only**: counts and distributions, with no addresses and no transaction signatures. The [pool leak report](https://lopeselio.github.io/ringstack/leaks/) is built from it and rescanned daily.
+The published output is **aggregate only**: counts and distributions, with no addresses and no transaction signatures. That includes a count of recent deposits per exact amount, so a wallet can check whether its own deposit is the only one of its size. The [pool leak report](https://lopeselio.github.io/ringstack/leaks/) is built from it and rescanned daily.
 
 ## CLI
 
@@ -22,6 +22,7 @@ ZOLANA_NETWORK=devnet pnpm --filter @ringstack/leakscan leakscan scan --days 7
 pnpm --filter @ringstack/leakscan leakscan stats --out stats.json
 
 # Before withdrawing: check a planned withdrawal against your own deposits
+# (the leak report page has the same check as a form)
 pnpm --filter @ringstack/leakscan leakscan advise \
   --amount 1.2 --recipient <address> --mine <your deposit address>,<another>
 ```
@@ -40,6 +41,28 @@ const advice = adviseWithdrawal(events, {
 });
 // { risk: "high", warnings: [{ code: "UNIQUE_AMOUNT", message: "…" }], suggestions: ["…"] }
 ```
+
+Without a local scan, check a withdrawal from the published stats and a lookup of your own addresses. This is what the [leak report page](https://lopeselio.github.io/ringstack/leaks/#check) does:
+
+```ts
+import { addressHistory, adviseFromFacts, httpRpc } from "@ringstack/leakscan";
+
+const stats = await (await fetch("https://lopeselio.github.io/ringstack/leaks/stats.json")).json();
+const rpc = httpRpc("https://api.devnet.solana.com");
+const mine = await addressHistory(rpc, myAddress, { vault: stats.vault }); // this address's pool events only
+const recipientEvents = await addressHistory(rpc, recipient, { vault: stats.vault });
+
+const advice = adviseFromFacts({
+  amount,
+  recipient,
+  sameAmountDeposits: stats.recentDepositAmounts[amount.toString()] ?? 0,
+  myDeposits: mine.filter((e) => e.kind === "deposit").map((e) => ({ amount: e.amount, ageSecs: Date.now() / 1000 - e.time })),
+  myDepositAddresses: [myAddress],
+  recipientWithdrawals: recipientEvents.filter((e) => e.kind === "withdrawal").length,
+});
+```
+
+`stats.recentDepositAmounts` maps each exact deposit amount, in lamports, to how many deposits had it in the window before the last scan: amounts and counts only. The RPC provider sees the addresses you look up.
 
 `classify` turns one `getTransaction` result into a public event: a deposit when the pool's SOL vault balance rises (attributed to the signer that paid it), or a withdrawal when it falls (attributed to the account credited with exactly that amount). Private transfers and merges leave the vault untouched and produce no event.
 
