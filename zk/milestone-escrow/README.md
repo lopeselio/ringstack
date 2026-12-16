@@ -53,11 +53,14 @@ The circuit tests prove each instruction with the committed keys and verify it a
 
 The same steps as the [template](../template#build), with `-p milestone-escrow`. The keys in `keys/` come from a single-party setup; see the [template's notes](../template#keys-and-what-they-promise) on what that does and does not promise.
 
+Devnet only accepts SBPF v3 programs now, which needs platform tools v1.57 or later (`cargo-build-sbf`'s default) and the patched `spr-hasher` in [`zk/vendor`](../vendor). `zolana build-zk-program` builds the circuits, keys and wasm module; build the program itself with `cargo-build-sbf` if your tools pin an older version.
+
 ```bash
 cd zk && mkdir -p target/zk/milestone-escrow && cp milestone-escrow/keys/* target/zk/milestone-escrow/
 zolana build-zk-program -p milestone-escrow --single-threaded --wasm-target nodejs
+cargo-build-sbf --manifest-path milestone-escrow/Cargo.toml --sbf-out-dir target/deploy   # SBPF v3
 cd .. && solana program deploy zk/target/deploy/milestone_escrow.so \
-  --program-id .devnet/milestone-escrow-program.json \
+  --program-id .devnet/milestone-escrow-program-v2.json \
   --keypair .devnet/funder.json --upgrade-authority .devnet/funder.json -u devnet
 
 ZOLANA_NETWORK=devnet ZOLANA_FUNDER_KEYPAIR=.devnet/funder.json \
@@ -70,7 +73,7 @@ To upgrade a deployed program to a larger binary, extend its account first; the 
 solana program extend <PROGRAM_ID> 10240 --keypair .devnet/funder.json -u devnet
 ```
 
-This repo's deployment is `2XdkS7kQQcuCXQBhQv634B8PhDqFbpTPecHqMavwtMBR`. The e2e passed against it on 2026-11-07 in about 3 minutes 25 seconds, most of it waiting for the deadline:
+This repo's deployment is `BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG` (SBPF v3). It replaced `2XdkS7kQQcuCXQBhQv634B8PhDqFbpTPecHqMavwtMBR`, an SBPF v0 build that has since been closed. The e2e passed against it on 2026-12-16, most of the time spent waiting for the deadline:
 
 ```
 an escrow that is already expired → refused onchain (9006)
@@ -89,3 +92,4 @@ refund → funder has 6000000 back in the pool; no escrow open
 - After the last tranche, the escrow continues as a zero-value UTXO until the refund closes it; a release from it is refused.
 - Three approver slots, fixed by `APPROVERS`. More slots cost more constraints in create and release.
 - Not audited. The keys are a single-party setup. Devnet only.
+- To click through it instead of running a script, use the [escrow desk](../../apps/escrow-desk).

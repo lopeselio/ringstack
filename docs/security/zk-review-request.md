@@ -14,7 +14,7 @@ For each program: the circuits (`src/circuits/`), the instruction handlers (`src
 
 Out of scope: the shielded pool program, its circuits and prover, `spr-program` and its DSL, and Solana itself. We depend on them; see the assumptions.
 
-Built on `spr-program` 0.8.0 (crates.io), `@heliuslabs/spr` 0.9.0-alpha, Rust 1.98.1. Deployed on devnet: template `3bzWnoteJaH7kD6Jron7Lb1ABfQxLGSqcEzRr3Zy6cAi`, escrow `2XdkS7kQQcuCXQBhQv634B8PhDqFbpTPecHqMavwtMBR`.
+Built on `spr-program` 0.8.0 (crates.io), `@heliuslabs/spr` 0.9.0-alpha, Rust 1.98.1. Deployed on devnet: template `3bzWnoteJaH7kD6Jron7Lb1ABfQxLGSqcEzRr3Zy6cAi` (since closed), escrow `BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG` (SBPF v3, with the `spr-hasher` patch in `zk/vendor`).
 
 ## How a call works
 
