@@ -1,56 +1,56 @@
-use spr_keypair::ShieldedAddress;
-use spr_program::ZkProgramCircuit;
+use spr_program::circuit::Utxo;
 use spr_program::{
     circuit::{
-        Assert, CheckedTransaction, Circuit, ConfidentialTransaction, DataUtxo, PublicInputs,
+        require, require_eq, CheckedTransaction, ConfidentialTransaction, DataUtxo, PublicInputs,
         TokenUtxos, UtxoTrait,
     },
-    conversion::ProofInput,
     CircuitError, TxContext,
 };
-use spr_transaction::WalletUtxo;
+use spr_program::{input, ArrayVec, Field, ShieldedAddress, ZkProgram};
 
-use super::VaultTermsCircuit;
+use super::VaultTerms;
 
 pub const LOCK_TOKEN_INPUTS: usize = 5;
 
-#[derive(Clone, ZkProgramCircuit)]
+#[input]
+#[derive(ZkProgram)]
 pub struct Lock {
     pub private: LockPrivateInputs,
     pub public: LockPublicInputs,
 }
 
-#[derive(Clone, ProofInput)]
+#[input]
+#[derive(spr_program::ClientInputs)]
 pub struct LockPrivateInputs {
     pub tx_context: TxContext,
-    #[max_len(LOCK_TOKEN_INPUTS)]
-    pub token_utxos_asset_a: Vec<WalletUtxo>,
+    pub token_utxos_asset_a: ArrayVec<Utxo, LOCK_TOKEN_INPUTS>,
     pub unlock: u64,
     pub amount: u64,
 }
 
-#[derive(Clone, PublicInputs)]
+#[input]
+#[derive(PublicInputs)]
 pub struct LockPublicInputs {
     pub vault_owner: ShieldedAddress,
-    pub creator_identity: [u8; 32],
+    pub creator_identity: Field,
 }
 
-impl Circuit for LockCircuit {
-    type Output = CheckedTransaction;
-
-    fn circuit(&self) -> Result<Self::Output, CircuitError> {
+impl Lock {
+    pub fn execute(&self) -> Result<CheckedTransaction, CircuitError> {
         let private = &self.private;
-        private.amount.assert_not_zero("the vault locks nothing")?;
+        // The vault locks something.
+        require(private.amount != 0);
         let mut tokens = TokenUtxos::new_mut(&private.token_utxos_asset_a)?;
-        tokens.owner().key().identity()?.assert_equal(
-            &self.public.creator_identity,
-            "the signer does not own the vaulted tokens",
-        )?;
-        let mut vault = DataUtxo::<VaultTermsCircuit>::new_init(&self.public.vault_owner)
+        // The signer owns the vaulted tokens.
+        require_eq(
+            tokens.owner().key().identity()?,
+            self.public.creator_identity,
+        );
+        let mut vault = DataUtxo::<VaultTerms>::new_init(&self.public.vault_owner)
             .with_asset(&tokens.asset())?;
         tokens.transfer(&mut vault, &private.amount)?;
         vault.creator = tokens.owner();
-        vault.unlock = private.unlock.clone();
+        vault.unlock = private.unlock;
 
         ConfidentialTransaction::new(&private.tx_context, &self.public)
             .with(tokens)

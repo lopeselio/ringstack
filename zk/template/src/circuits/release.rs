@@ -1,51 +1,50 @@
-use spr_program::ZkProgramCircuit;
+use spr_program::circuit::Utxo;
 use spr_program::{
     circuit::{
-        Assert, CheckedTransaction, Circuit, ConfidentialTransaction, DataUtxo, PublicInputs,
+        require, require_eq, CheckedTransaction, ConfidentialTransaction, DataUtxo, PublicInputs,
         TokenUtxos, UtxoTrait,
     },
-    conversion::ProofInput,
     CircuitError, TxContext,
 };
-use spr_transaction::WalletUtxo;
+use spr_program::{input, Field, ZkProgram};
 
 use super::VaultTerms;
 
-#[derive(Clone, ZkProgramCircuit)]
+#[input]
+#[derive(ZkProgram)]
 pub struct Release {
     pub private: ReleasePrivateInputs,
     pub public: ReleasePublicInputs,
 }
 
-#[derive(Clone, ProofInput)]
+#[input]
+#[derive(spr_program::ClientInputs)]
 pub struct ReleasePrivateInputs {
     pub tx_context: TxContext,
-    pub vault: WalletUtxo,
+    pub vault: Utxo,
     pub terms: VaultTerms,
 }
 
-#[derive(Clone, PublicInputs)]
+#[input]
+#[derive(PublicInputs)]
 pub struct ReleasePublicInputs {
     pub unlock: u64,
-    pub creator_identity: [u8; 32],
+    pub creator_identity: Field,
 }
 
-impl Circuit for ReleaseCircuit {
-    type Output = CheckedTransaction;
-
-    fn circuit(&self) -> Result<Self::Output, CircuitError> {
+impl Release {
+    pub fn execute(&self) -> Result<CheckedTransaction, CircuitError> {
         let private = &self.private;
         let mut vault = DataUtxo::new_mut(&private.vault, &private.terms)?.close();
-        vault
-            .amount()?
-            .assert_not_zero("the vault utxo holds nothing")?;
-        vault.creator.key().identity()?.assert_equal(
-            &self.public.creator_identity,
-            "the signer is not the vault creator",
-        )?;
-        self.public
-            .unlock
-            .assert_equal(&vault.unlock, "the unlock time is not the vault's")?;
+        // The vault UTXO holds something.
+        require(vault.amount()? != 0);
+        // The signer is the vault's creator.
+        require_eq(
+            vault.creator.key().identity()?,
+            self.public.creator_identity,
+        );
+        // The unlock time the program checks is the vault's.
+        require_eq(self.public.unlock, vault.unlock);
         let mut payout = TokenUtxos::new_init(&vault.creator, &vault.asset());
         vault.transfer_all(&mut payout)?;
 

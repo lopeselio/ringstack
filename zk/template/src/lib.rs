@@ -1,25 +1,30 @@
 //! A template SPP ZK program: lock shielded tokens in a vault UTXO owned by a
 //! per-creator PDA until a timestamp, then release them back to the creator.
 //!
-//! Adapted from upstream's `sdk-tests/timelock-escrow` in helius-labs/zolana
-//! (Apache-2.0) at tag `rust-sdk-v0.8.0`, to build outside upstream's
-//! workspace on the published 0.8.0 crates. Copy this crate to start a program.
+//! Adapted from upstream's `sdk-tests/timelock-escrow` in
+//! helius-labs/privacy-rings (Apache-2.0) at tag `spr-program-v0.11.0`, to
+//! build outside upstream's workspace on the published 0.11.0 crates. Copy this crate to start a program.
 
 #[cfg(any(feature = "circuits", feature = "wasm"))]
 pub mod circuits;
-#[cfg(all(feature = "circuits", not(feature = "r1cs-export")))]
+#[cfg(all(
+    any(feature = "circuits", feature = "wasm"),
+    not(feature = "build-circuits"),
+    not(xark),
+    not(xark_client)
+))]
 pub mod client;
 pub mod error;
-#[cfg(not(feature = "r1cs-export"))]
+#[cfg(not(feature = "build-circuits"))]
 pub mod instructions;
-#[cfg(not(feature = "r1cs-export"))]
+#[cfg(not(feature = "build-circuits"))]
 pub mod verifier;
 
 use pinocchio::Address;
-#[cfg(not(feature = "r1cs-export"))]
+#[cfg(not(feature = "build-circuits"))]
 use pinocchio::{address::address_eq, error::ProgramError, AccountView, ProgramResult};
 
-#[cfg(not(feature = "r1cs-export"))]
+#[cfg(not(feature = "build-circuits"))]
 use crate::instructions::{process_lock_ix, process_release_ix};
 
 pub mod tag {
@@ -39,7 +44,7 @@ pub fn vault_authority_seeds(creator: &Address) -> [&[u8]; 2] {
 #[cfg(all(
     target_os = "solana",
     not(feature = "no-entrypoint"),
-    not(feature = "r1cs-export")
+    not(feature = "build-circuits")
 ))]
 mod entrypoint {
     pinocchio::entrypoint!(crate::process_instruction);
@@ -47,7 +52,7 @@ mod entrypoint {
 
 pinocchio::address::declare_id!("EuTgaLMcDmiRnLK4v6MzzbpPoT9tJTLFL8P6B5okb4ej");
 
-#[cfg(not(feature = "r1cs-export"))]
+#[cfg(not(feature = "build-circuits"))]
 pub fn process_instruction(
     program_id: &Address,
     accounts: &mut [AccountView],
