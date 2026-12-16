@@ -30,3 +30,8 @@ required-features = ["circuit"]
 [[test]]
 name = "properties"
 required-features = ["circuit"]
+
+# `xark` is set while Xark compiles a circuit; the client-only code checks it.
+[lints.rust.unexpected_cfgs]
+level = "warn"
+check-cfg = ['cfg(xark)']

@@ -35,6 +35,12 @@ pub fn assert_threshold<const N: usize, const K: usize>(
     threshold: u16,
     signers: &[Field; K],
 ) -> u16 {
+    const {
+        assert!(
+            K < u16::MAX as usize,
+            "too many signer slots to count in a u16"
+        )
+    };
     // The threshold is not zero.
     require(threshold != 0);
 
@@ -51,7 +57,9 @@ pub fn assert_threshold<const N: usize, const K: usize>(
             // No signer is counted twice; two empty slots are equal and fine.
             require(!((signers[i] == signers[j]) & !empty));
         }
-        count += u16::from(!empty);
+        // Not `+=`: Xark can't unroll a loop holding an overflow panic, and
+        // with fewer than 2^16 slots the count can't wrap.
+        count = count.wrapping_add(u16::from(!empty));
     }
     // At least the threshold signed.
     require(threshold <= count);
