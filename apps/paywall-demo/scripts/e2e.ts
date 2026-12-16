@@ -20,6 +20,7 @@ import {
   networkFromEnv,
   parseKeyFile,
   payRequest,
+  returnFunds,
 } from "@ringstack/core";
 import { SpendLedger, SpendRefused, paidFetch, type SpendPolicy } from "@ringstack/paywall";
 
@@ -38,13 +39,13 @@ const client = await createSprClient(clientConfigFromEnv());
 
 // Vendor: registered; the API server gets only its read-only key file.
 const vendor = await RingSession.open(client, ShieldedKeypair.generate());
-await fund(client, vendor.owner, 20_000_000n);
+await fund(client, vendor.signer, 20_000_000n);
 await vendor.register();
 const vendorKeys = parseKeyFile(exportKeyFile(vendor.keypair));
 
 // Agent: a funded private balance.
 const agent = await RingSession.open(client, ShieldedKeypair.generate());
-await fund(client, agent.owner, 40_000_000n);
+await fund(client, agent.signer, 40_000_000n);
 await agent.deposit(20_000_000n);
 console.log(`vendor ${vendor.owner}\nagent  ${agent.owner} (0.02 SOL private)`);
 
@@ -128,4 +129,5 @@ check(vendor.wallet.balance(SOL_MINT).amount === ledgerTotal, `vendor ${vendor.b
 console.log(`vendor        → received ${ledgerTotal} lamports over ${ledger.records.length} payments, matching the ledger`);
 
 await app.close();
+console.log(`returned ${await returnFunds(client)} lamports to the funder`);
 console.log("ok: 402 challenge, private payment, served, replay and cross-route refused, spend policy enforced");

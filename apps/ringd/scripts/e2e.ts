@@ -25,7 +25,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { SOL_MINT, ShieldedKeypair, createSprClient, initializePoseidon } from "@heliuslabs/spr";
-import { RingSession, clientConfigFromEnv, encodeMemo, exportKeyFile, fund, loadShieldedKeypair } from "@ringstack/core";
+import { RingSession, clientConfigFromEnv, encodeMemo, exportKeyFile, fund, loadShieldedKeypair, returnFunds } from "@ringstack/core";
 import { verifyWebhook, type RingdEvent } from "@ringstack/ringd-client";
 
 import type { DeliveryConfig, WebhookConfig } from "../src/config.ts";
@@ -91,14 +91,14 @@ const client = await createSprClient(clientConfig);
 const customer = await RingSession.open(client, ShieldedKeypair.generate());
 const merchant = await RingSession.open(client, ShieldedKeypair.generate());
 for (const s of [customer, merchant]) {
-  await fund(client, s.owner, s === customer ? 80_000_000n : 20_000_000n);
+  await fund(client, s.signer, s === customer ? 80_000_000n : 20_000_000n);
   await s.register();
 }
 await customer.deposit(50_000_000n);
 
 // Kiosk: a second merchant that opts in to merges.
 const kiosk = await RingSession.open(client, ShieldedKeypair.generate());
-await fund(client, kiosk.owner, 20_000_000n);
+await fund(client, kiosk.signer, 20_000_000n);
 await kiosk.register();
 await kiosk.setMerge(true);
 
@@ -120,8 +120,9 @@ const feePayerPath = join(dir, "fee-payer.json");
   const pub = publicKey.export({ format: "der", type: "spki" }).subarray(-32);
   writeFileSync(feePayerPath, JSON.stringify([...seed, ...pub]), { mode: 0o600 });
 }
-const feePayerAddress = (await loadShieldedKeypair(feePayerPath)).toSolanaSigner().address;
-await fund(client, feePayerAddress, 20_000_000n);
+const feePayerSigner = (await loadShieldedKeypair(feePayerPath)).toSolanaSigner();
+const feePayerAddress = feePayerSigner.address;
+await fund(client, feePayerSigner, 20_000_000n);
 
 async function startDaemon() {
   const store = new RingdStore(dbPath);
@@ -234,4 +235,5 @@ console.log(`dead webhook   ${dead.length} failed after ${delivery.maxAttempts} 
 
 store.close();
 server.close();
+console.log(`returned ${await returnFunds(client)} lamports to the funder`);
 console.log("ok: ringd events, signed webhooks with retry, idempotent ids, failure + requeue, auto-merge without the spending key");
