@@ -6,7 +6,7 @@
  *   ZOLANA_NETWORK=devnet ZOLANA_FUNDER_KEYPAIR=.devnet/funder.json \
  *     pnpm --filter @ringstack/milestone-escrow-client desk:setup [--force]
  *
- * About 0.16 SOL: 0.12 deposited, the rest for fees.
+ * About 0.21 SOL: 0.12 deposited, the rest for a deposit from the page and fees.
  */
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -41,7 +41,8 @@ const funder = await loadShieldedKeypair(join(dir, "funder.json"));
 const payee = await loadShieldedKeypair(join(dir, "payee.json"));
 const funderSigner = funder.toSolanaSigner();
 
-await fund(client, funderSigner.address, 140_000_000n);
+// 0.12 deposited, and enough left in the public wallet for a 0.05 deposit from the page plus fees.
+await fund(client, funderSigner.address, 200_000_000n);
 await fund(client, payee.toSolanaSigner().address, 10_000_000n); // fees for releases the payee sends
 const address = funder.shieldedAddress();
 const slot = await sendAndConfirmFactory(client, funderSigner)([
