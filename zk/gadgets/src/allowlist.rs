@@ -14,7 +14,9 @@
 //! [`Allowlist`] builds the same tree natively with the same functions, so the
 //! client's roots and paths match the circuit's by construction.
 
-use spr_program::{CircuitError, Field, from_bytes, poseidon, require, require_eq};
+#[cfg(not(xark))]
+use spr_program::from_bytes;
+use spr_program::{CircuitError, Field, poseidon, require, require_eq};
 
 /// The leaf a member's identity occupies.
 pub fn leaf(identity: Field) -> Result<Field, CircuitError> {
@@ -58,6 +60,8 @@ pub fn assert_allowed<const DEPTH: usize>(
     Ok(())
 }
 
+// Native only: the client builds the tree; circuits use `root`.
+#[cfg(not(xark))]
 /// The tree, built natively for the client.
 #[derive(Clone, Debug)]
 pub struct Allowlist<const DEPTH: usize> {
@@ -65,6 +69,7 @@ pub struct Allowlist<const DEPTH: usize> {
     levels: Vec<Vec<Field>>,
 }
 
+#[cfg(not(xark))]
 /// What the prover passes for one member.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MemberPath<const DEPTH: usize> {
@@ -72,6 +77,7 @@ pub struct MemberPath<const DEPTH: usize> {
     pub siblings: [Field; DEPTH],
 }
 
+#[cfg(not(xark))]
 impl<const DEPTH: usize> Allowlist<DEPTH> {
     /// Builds the tree over 32-byte identities, in order. Refuses more members
     /// than leaves, and an identity that is not a field element.
@@ -116,6 +122,7 @@ impl<const DEPTH: usize> Allowlist<DEPTH> {
     }
 }
 
+#[cfg(not(xark))]
 #[derive(Debug, PartialEq, Eq)]
 pub enum AllowlistError {
     TooManyMembers,
@@ -123,6 +130,7 @@ pub enum AllowlistError {
     Hash(CircuitError),
 }
 
+#[cfg(not(xark))]
 impl From<CircuitError> for AllowlistError {
     fn from(error: CircuitError) -> Self {
         Self::Hash(error)
