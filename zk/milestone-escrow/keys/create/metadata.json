@@ -1,0 +1,18 @@
+{
+  "protocol": "groth16",
+  "curve": "bn254",
+  "setup_mode": "single-party",
+  "production_safe": false,
+  "circuit_hash": "86d7004b9946b1b416cc1dd69bce710a7628efe5e48a12333fba02bd31127ec8",
+  "digest": "39901f459cc101f136160bc7979347d4",
+  "verifying_key_sha256": "2a85ae83379fe60724921f1ccfff6f710a3774474201b8f590edd2bc190b4ff0",
+  "backend_version": "0.3.1",
+  "created_at": "2026-12-16T21:21:43.500815+00:00",
+  "num_public_inputs": 1,
+  "num_constraints": 15701,
+  "deterministic_rng_seed": null,
+  "ptau_source": null,
+  "phase2_seed_hash": null,
+  "r1cs_form": "reduced",
+  "qap_domain_size": 16384
+}
