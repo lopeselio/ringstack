@@ -1,12 +1,10 @@
 /**
  * Client for the template vault program: build each instruction's program
- * transaction with the wasm circuits, prove it with the committed keys, get
- * the pool's proof from the SDK's prover, and send one instruction that
+ * transaction with the wasm circuits, prove it with the circuit's proving key,
+ * get the pool's proof from the SDK's prover, and send one instruction that
  * verifies and CPIs. Adapted from upstream's timelock escrow TypeScript client
- * (helius-labs/zolana, Apache-2.0).
+ * (helius-labs/privacy-rings, Apache-2.0).
  */
-import { readFileSync } from "node:fs";
-
 import { SOL_MINT } from "@heliuslabs/spr";
 import { atSlot, type PaginationToken, type SprClient } from "@heliuslabs/spr/client";
 import { encodeTransactInstructionData, type TransactInstructionData } from "@heliuslabs/spr/interface";
@@ -49,7 +47,7 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 
-import type { CompressedGroth16Proof, DataUtxo, Proof, TemplateWasm, VaultTerms } from "./wasm.ts";
+import type { CompressedGroth16Proof, DataUtxo, TemplateWasm, VaultTerms } from "./wasm.ts";
 
 /** The program this client talks to: `declare_id!` in zk/template/src/lib.rs. */
 export const TEMPLATE_PROGRAM_ID = address("EuTgaLMcDmiRnLK4v6MzzbpPoT9tJTLFL8P6B5okb4ej");
@@ -63,7 +61,6 @@ const RELEASE_TAG = 1;
 const VAULT_AUTHORITY_SEED = "vault_authority";
 const TRANSACT_COMPUTE_UNIT_LIMIT = 1_400_000;
 const LOADED_ACCOUNTS_DATA_SIZE_LIMIT = 64 * 1024 * 1024;
-const KEYS = new URL("../../keys/", import.meta.url);
 const addressEncoder = getAddressEncoder();
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
@@ -241,20 +238,6 @@ export function openVaults(
     nullifierKey.destroy();
   }
   return [...vaults.values()];
-}
-
-/** Proves a program transaction with the committed key for `circuit`. */
-export function prove(wasm: TemplateWasm, circuit: "lock" | "release", proofInputs: Uint8Array): Proof {
-  const key = readFileSync(new URL(`${circuit}.pk`, KEYS));
-  const digest = readFileSync(new URL(`${circuit}.pk.sha256`, KEYS), "utf8").trim().split(/\s+/)[0];
-  if (digest === undefined || !/^[0-9a-f]{64}$/i.test(digest)) throw new Error(`bad digest for ${circuit}.pk`);
-  const checksum = Uint8Array.from(Buffer.from(digest, "hex"));
-  const prover = circuit === "lock" ? wasm.LockProver.fromKey(key, checksum) : wasm.ReleaseProver.fromKey(key, checksum);
-  try {
-    return prover.prove(proofInputs);
-  } finally {
-    prover.free();
-  }
 }
 
 interface ProgramTransactInput {
