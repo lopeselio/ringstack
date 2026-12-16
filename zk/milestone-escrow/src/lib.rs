@@ -52,7 +52,7 @@ mod entrypoint {
     pinocchio::entrypoint!(crate::process_instruction);
 }
 
-pinocchio::address::declare_id!("2XdkS7kQQcuCXQBhQv634B8PhDqFbpTPecHqMavwtMBR");
+pinocchio::address::declare_id!("BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG");
 
 #[cfg(not(feature = "r1cs-export"))]
 pub fn process_instruction(

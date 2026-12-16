@@ -54,7 +54,7 @@ import {
 import type { CompressedGroth16Proof, DataUtxo, EscrowTerms, EscrowWasm, Proof } from "./wasm.ts";
 
 /** `declare_id!` in zk/milestone-escrow/src/lib.rs. */
-export const ESCROW_PROGRAM_ID = address("2XdkS7kQQcuCXQBhQv634B8PhDqFbpTPecHqMavwtMBR");
+export const ESCROW_PROGRAM_ID = address("BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG");
 /** Approver slots in the terms (`APPROVERS`). */
 export const APPROVERS = 3;
 /** Output slots, from `instructions::{create,release}::slot`. */
