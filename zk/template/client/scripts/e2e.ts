@@ -11,10 +11,11 @@
  */
 import { ShieldedKeypair, createSprClient, initializePoseidon } from "@heliuslabs/spr";
 import { DepositAsset, depositInstruction } from "@heliuslabs/spr/interface";
+import { bytesToBigInt } from "@heliuslabs/spr/internal";
 import { randomBlinding, solanaOwnerIdentity } from "@heliuslabs/spr/keypair";
 import { ProgramOwner, ShieldedPda, bindProgramTransaction, type ProgramWalletUtxo } from "@heliuslabs/spr/program";
 import { AssetRegistry } from "@heliuslabs/spr/transaction";
-import { clientConfigFromEnv, fund } from "../src/env.ts";
+import { clientConfigFromEnv, fund, returnFunds } from "@ringstack/core";
 import { SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM, address, getAddressEncoder, isSolanaError } from "@solana/kit";
 
 import {
@@ -24,13 +25,12 @@ import {
   creatorTransactions,
   lockInstruction,
   openVaults,
-  prove,
   releaseInstruction,
   sendAndConfirmFactory,
   spendableSol,
   vaultAuthority,
 } from "../src/vault.ts";
-import { loadWasm } from "../src/wasm.ts";
+import { ProgramProver, loadWasm } from "../src/wasm.ts";
 
 const DEPOSITS = [5_000_000n, 5_000_000n] as const;
 const LOCK_AMOUNT = 7_000_000n;
@@ -61,7 +61,9 @@ const client = await createSprClient(clientConfigFromEnv());
 const programId = process.env["TEMPLATE_PROGRAM_ID"] ? address(process.env["TEMPLATE_PROGRAM_ID"]) : TEMPLATE_PROGRAM_ID;
 const program = await client.solanaRpc.getAccountInfo(programId, { encoding: "base64" }).send();
 check(program.value?.executable === true, `no program deployed at ${programId} on this network`);
-const wasm = await loadWasm();
+const wasm = loadWasm();
+using lockProver = new ProgramProver(wasm, "lock");
+using releaseProver = new ProgramProver(wasm, "release");
 
 const chainTime = async () => {
   const slot = await client.solanaRpc.getSlot({ commitment: "confirmed" }).send();
@@ -72,7 +74,7 @@ const creator = ShieldedKeypair.generate();
 const signer = creator.toSolanaSigner();
 const viewingKey = creator.viewingKey();
 try {
-  await fund(client, signer.address, 30_000_000n);
+  await fund(client, signer, 30_000_000n);
   const send = sendAndConfirmFactory(client, signer);
   const assets = new AssetRegistry();
   const buildLock = bindProgramTransaction(wasm.lockTransaction, { assets });
@@ -80,7 +82,10 @@ try {
   const shieldedAddress = creator.shieldedAddress();
   const sender = shieldedAddress.toBytes();
   const authority = await vaultAuthority(signer.address, programId);
-  const creatorIdentity = solanaOwnerIdentity(Uint8Array.from(getAddressEncoder().encode(signer.address)));
+  // A field element crosses into the circuit as a decimal string.
+  const creatorIdentity = bytesToBigInt(
+    solanaOwnerIdentity(Uint8Array.from(getAddressEncoder().encode(signer.address))),
+  ).toString();
   const txContext = () => ({ blindingSeed: randomBlinding(), outputTreeId: client.treeId });
   const shielded = DEPOSITS.reduce((s, a) => s + a, 0n);
   console.log(`program ${programId}\ncreator ${signer.address}`);
@@ -111,8 +116,8 @@ try {
     sender,
     signer.address,
   );
-  const lockProof = prove(wasm, "lock", lockTx.proofInputs);
-  check(Buffer.from(lockProof.publicInputs[0] ?? []).equals(Buffer.from(lockTx.publicHash)), "lock public hash");
+  // The prover checks the proof against the verifying key and the transaction's public hash.
+  const lockProof = lockProver.prove(lockTx);
   const lockTransact = await client.proveTransact(lockTx.transaction.encryptWithKeys(creator), [creator]);
   const lockSlot = await send([
     await lockInstruction({
@@ -148,7 +153,7 @@ try {
       sender,
       signer.address,
     );
-    const proof = prove(wasm, "release", tx.proofInputs);
+    const proof = releaseProver.prove(tx);
     const pda = ShieldedPda.withViewingKey(authority.pda, ProgramOwner.nullifierKey(), creator.viewingKey());
     const transact = await client.proveTransact(tx.transaction.encryptWithKeys(creator), [pda]).finally(() => pda.destroy());
     return send([
@@ -172,6 +177,7 @@ try {
   const open = openVaults(wasm, viewingKey, afterRelease, authority, assets, client.treeId);
   check(balance === shielded && open.length === 0, `after release: balance ${balance}, ${open.length} vaults open`);
   console.log(`released after unlock → balance ${balance}, no vault open`);
+  console.log(`returned ${await returnFunds(client)} lamports to the funder`);
   console.log("ok: deposit, lock with a program proof, onchain timelock refusal, release");
 } finally {
   viewingKey.destroy();
