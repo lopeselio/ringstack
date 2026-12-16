@@ -1,0 +1,76 @@
+:root {
+  --page: #e6eaec;
+  --ink: #1e2b35;
+  --text: #1e2b35;
+  --muted: #56636c;
+  --field: #f6f8f9;
+  --line: #c3cbd0;
+  --paper: #fbfbf7;
+  --ok: #1e7048;
+  --ok-soft: #e3efe8;
+  --bad: #a8261b;
+  --bad-soft: #f6e3e1;
+  --focus: #2f6db5;
+  --sans: "Instrument Sans", system-ui, sans-serif;
+  --mono: "Martian Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--page); color: var(--text); font: 400 1rem/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+body { margin: 0; }
+h1, h2, h3, p { margin: 0; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+main { max-width: 1040px; margin: 0 auto; padding: 48px 32px 72px; }
+.empty, .muted { color: var(--muted); }
+.mono { font: 500 0.8125rem var(--mono); }
+
+.head h1 { font: 600 2.4rem/1.1 var(--sans); letter-spacing: -0.025em; max-width: 20ch; }
+.head .lede { color: var(--muted); margin-top: 12px; max-width: 68ch; font-size: 1.0625rem; }
+
+/* Whether the guard is on is the page's one loud element. */
+.status { display: grid; grid-template-columns: 1fr 300px; gap: 28px; margin: 30px 0 26px; padding: 22px 26px; border-radius: 16px; background: var(--paper); box-shadow: 0 10px 26px rgba(30,43,53,.07); border-left: 6px solid var(--line); }
+.status.on { border-left-color: var(--ok); }
+.status.off { border-left-color: var(--bad); }
+.status h2 { font: 600 1.35rem var(--sans); margin-bottom: 6px; }
+.status.on h2 { color: var(--ok); }
+.status.off h2 { color: var(--bad); }
+.status p { max-width: 60ch; }
+.wallet { background: var(--field); border-radius: 12px; padding: 14px 16px; }
+.wallet .label { font: 600 0.875rem var(--sans); }
+.wallet .note { color: var(--muted); font-size: 0.8125rem; margin-top: 6px; }
+
+.cases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: start; }
+.case { background: var(--paper); border-radius: 14px; padding: 20px 22px; box-shadow: 0 10px 26px rgba(30,43,53,.07); display: grid; gap: 10px; align-content: start; }
+.case h3 { font: 600 1.05rem var(--sans); }
+.case > p { color: var(--muted); font-size: 0.9375rem; min-height: 4.5em; }
+.case.phish { box-shadow: inset 0 0 0 1.5px #e0b5af, 0 10px 26px rgba(30,43,53,.07); }
+
+button { justify-self: start; font: 600 0.9375rem/1 var(--sans); border: 0; border-radius: 10px; padding: 12px 16px; cursor: pointer; background: var(--ink); color: #fff; }
+button:hover:not(:disabled) { background: #2b3c48; }
+button:disabled { opacity: 0.55; cursor: progress; }
+button.secondary { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+button.secondary:hover:not(:disabled) { background: var(--field); }
+button.danger { background: var(--bad); }
+button.danger:hover:not(:disabled) { background: #8e1f16; }
+
+.out:empty { display: none; }
+.result { border-radius: 12px; padding: 12px 14px; font-size: 0.9rem; animation: in .3s both; }
+.result.ok { background: var(--ok-soft); color: #174f34; }
+.result.bad { background: var(--bad-soft); color: #7c1c13; }
+.result.neutral { background: var(--field); }
+.result strong { font-weight: 600; }
+.result .detail { display: block; margin-top: 6px; color: var(--muted); }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 10px 0 0; }
+.kv dt { font-size: 0.8125rem; }
+.kv dd { margin: 0; font: 500 0.78rem var(--mono); word-break: break-all; }
+@keyframes in { from { opacity: 0; transform: translateY(4px); } }
+
+footer { margin-top: 36px; color: var(--muted); font-size: 0.875rem; max-width: 72ch; }
+
+@media (max-width: 860px) {
+  .status, .cases { grid-template-columns: 1fr; }
+  .case > p { min-height: 0; }
+  main { padding: 32px 18px 56px; }
+}
