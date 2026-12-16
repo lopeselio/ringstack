@@ -109,35 +109,58 @@ export async function scan(rpc: Rpc, opts: ScanOptions): Promise<ScanResult> {
   return { events, ...(newest === undefined ? {} : { newest }), examined: signatures.length };
 }
 
+/** What `addressHistory` found, and whether it had to stop before covering the requested time span. */
+export interface AddressHistory {
+  readonly events: PoolEvent[];
+  /** Successful transactions in the span. */
+  readonly transactions: number;
+  /** How many of them were fetched and classified (fewer when `maxTransactions` cut the lookup short). */
+  readonly examined: number;
+}
+
 /**
- * One address's public pool events: deposits it made and withdrawals it received, from its most recent
- * `limit` transactions. Only this address is looked up, so a wallet can check itself without a full scan.
+ * One address's pool deposits and withdrawals: its successful transactions since `sinceTime` (all of
+ * them when absent, up to `maxTransactions`), newest first, classified against the pool vault. Pages
+ * through signatures, which carry their times, so older history costs one cheap call per 1,000.
  */
 export async function addressHistory(
   rpc: Rpc,
   address: string,
   {
     vault,
-    limit = 200,
+    maxTransactions = 200,
     concurrency = 4,
     sinceTime,
     stopWhen,
   }: {
     vault: string;
-    limit?: number;
+    /** Most `getTransaction` calls to make; the rest of the span is reported as not examined. */
+    maxTransactions?: number;
     concurrency?: number;
-    /** Skip transactions before this Unix time (their times come with the signature list, so they cost nothing). */
+    /** Ignore transactions before this Unix time. */
     sinceTime?: number;
-    /** Stop fetching once this returns true for an event found (newest first). */
-    stopWhen?: (event: PoolEvent) => boolean;
+    /** Stop fetching once this returns true, given the events found so far. */
+    stopWhen?: (events: readonly PoolEvent[]) => boolean;
   },
-): Promise<PoolEvent[]> {
-  const page = await rpc.call<SignatureInfo[]>("getSignaturesForAddress", [address, { limit }]);
-  const signatures = page
-    .filter((s) => s.err === null && (sinceTime === undefined || s.blockTime === null || s.blockTime === undefined || s.blockTime >= sinceTime))
-    .map((s) => s.signature);
+): Promise<AddressHistory> {
+  const signatures: string[] = [];
+  let before: string | undefined;
+  let total = 0;
+  pages: for (;;) {
+    const page = await rpc.call<SignatureInfo[]>("getSignaturesForAddress", [address, { limit: 1000, ...(before ? { before } : {}) }]);
+    for (const s of page) {
+      if (sinceTime !== undefined && s.blockTime !== null && s.blockTime < sinceTime) break pages;
+      if (s.err !== null) continue;
+      total++;
+      if (signatures.length < maxTransactions) signatures.push(s.signature);
+    }
+    // Without a time bound, counting past what we'll fetch isn't worth the calls.
+    if (page.length < 1000 || (sinceTime === undefined && signatures.length >= maxTransactions)) break;
+    before = page.at(-1)!.signature;
+  }
   const events: PoolEvent[] = [];
   let next = 0;
+  let examined = 0;
   let stopped = false;
   const worker = async () => {
     while (next < signatures.length && !stopped) {
@@ -145,15 +168,17 @@ export async function addressHistory(
         signatures[next++]!,
         { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" },
       ]);
+      examined++;
       const event = tx === null ? undefined : classify(tx, vault);
       if (event !== undefined && event.address === address) {
         events.push(event);
-        if (stopWhen?.(event)) stopped = true;
+        if (stopWhen?.(events)) stopped = true;
       }
     }
   };
   await Promise.all(Array.from({ length: concurrency }, worker));
-  return events.sort((a, b) => b.slot - a.slot || a.signature.localeCompare(b.signature));
+  events.sort((a, b) => b.slot - a.slot || a.signature.localeCompare(b.signature));
+  return { events, transactions: stopped ? examined : total, examined };
 }
 
 /** Merge new events into a dataset, deduplicated by signature, newest first. */
