@@ -21,6 +21,10 @@ This needs Chrome, Edge, Brave or another Chromium browser, version 111 or later
 
 The script in `dist/guard.js` is not minified, so you can read exactly what runs in your pages.
 
+## Try it
+
+Open the [demo page](https://lopeselio.github.io/ringstack/guard/) ([source](../guard-demo)) before and after installing. It has its own test wallet and three requests: a phishing "verify your wallet", a real account setup, and an ordinary sign-in. Without the guard, the phishing button gets the signature and shows the viewing key it unlocks. With the guard, you get the dialog first.
+
 ## When to press OK
 
 Only when you opened a Helius Privacy app you trust yourself and are setting up your private account in it. A site that asks out of nowhere, during a mint, a sign-in or a "verify your wallet" step, is trying to read your private payments.
