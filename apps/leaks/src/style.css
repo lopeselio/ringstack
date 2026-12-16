@@ -429,3 +429,68 @@ footer p {
     forced-color-adjust: none;
   }
 }
+
+/* Withdrawal checker */
+.checker form {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 16px 20px;
+  max-width: 760px;
+}
+.checker label {
+  display: grid;
+  gap: 6px;
+  font-weight: 560;
+  font-size: 15px;
+}
+.checker .wide { grid-column: 1 / -1; }
+.checker .opt { font-weight: 400; color: var(--muted); }
+.checker input,
+.checker textarea {
+  font: 400 15px/1.4 ui-monospace, "SF Mono", Menlo, monospace;
+  padding: 11px 12px;
+  border: 1.5px solid var(--rule);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  width: 100%;
+  resize: vertical;
+}
+.checker .unit { display: flex; align-items: center; gap: 8px; }
+.checker .unit span { color: var(--text-2); font-weight: 500; }
+.checker details summary { cursor: pointer; color: var(--text-2); font-size: 15px; }
+.checker details label { margin-top: 10px; font-weight: 500; }
+.checker .note { color: var(--muted); font-size: 14px; margin: 8px 0 0; max-width: 64ch; }
+.checker .actions { display: flex; align-items: center; gap: 16px; }
+.checker button {
+  font: 600 16px var(--font);
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--page);
+  cursor: pointer;
+}
+.checker button:disabled { opacity: 0.55; cursor: progress; }
+.checker .status { color: var(--text-2); font-size: 15px; }
+.verdict { max-width: 760px; margin-top: 24px; }
+.verdict:empty { display: none; }
+.verdict h3 { margin: 0 0 6px; font-size: 19px; font-weight: 620; }
+.verdict ul { margin: 0; padding-left: 20px; }
+.verdict li { margin: 4px 0; }
+.risk { border-left: 5px solid; padding: 14px 18px; border-radius: 4px 10px 10px 4px; background: var(--surface); }
+.risk.high { border-color: var(--r-roundtrip); }
+.risk.high h3 { color: var(--r-roundtrip); }
+.risk.medium { border-color: #c99a1d; }
+.risk.medium h3 { color: #a87d0d; }
+.risk.low { border-color: var(--r-reuse); }
+.risk.low h3 { color: var(--r-reuse); }
+.instead { margin-top: 18px; }
+.checked { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 20px 0 0; font-size: 15px; color: var(--text-2); }
+.checked dt { color: var(--muted); }
+.checked dd { margin: 0; }
+.problem { color: var(--r-roundtrip); }
+@media (max-width: 640px) {
+  .checker form { grid-template-columns: 1fr; }
+  .checked { grid-template-columns: 1fr; }
+}
