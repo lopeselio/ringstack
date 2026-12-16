@@ -14,7 +14,9 @@ import { join, resolve } from "node:path";
 
 import { createSprClient, initializePoseidon } from "@heliuslabs/spr";
 import { DepositAsset, depositInstruction } from "@heliuslabs/spr/interface";
-import { clientConfigFromEnv, fund, loadShieldedKeypair, networkFromEnv } from "@ringstack/core";
+import { networkFromEnv } from "@ringstack/core";
+
+import { clientConfigFromEnv, fund, loadShieldedKeypair } from "../src/env.ts";
 
 import { sendAndConfirmFactory } from "../src/escrow.ts";
 

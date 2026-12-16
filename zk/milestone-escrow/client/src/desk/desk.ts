@@ -23,7 +23,9 @@ import { DepositAsset, depositInstruction } from "@heliuslabs/spr/interface";
 import { CompressedShieldedAddress, ViewingKey, randomBlinding } from "@heliuslabs/spr/keypair";
 import { ProgramOwner, ShieldedPda, bindProgramTransaction, type ProgramWalletUtxo } from "@heliuslabs/spr/program";
 import { AssetRegistry } from "@heliuslabs/spr/transaction";
-import { clientConfigFromEnv, loadShieldedKeypair, parseSolanaKeypairJson, type Network } from "@ringstack/core";
+import { type Network } from "@ringstack/core";
+
+import { clientConfigFromEnv, loadShieldedKeypair, parseSolanaKeypairJson } from "../env.ts";
 import {
   SOLANA_ERROR__INSTRUCTION_ERROR__CUSTOM,
   address,
