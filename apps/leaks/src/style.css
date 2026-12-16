@@ -458,6 +458,8 @@ footer p {
 }
 .checker .unit { display: flex; align-items: center; gap: 8px; }
 .checker .unit span { color: var(--text-2); font-weight: 500; }
+.checker .privacy { margin: 0; max-width: 64ch; font-size: 14px; color: var(--text-2); border-left: 3px solid var(--r-roundtrip); padding: 2px 0 2px 12px; }
+.checker .privacy strong { color: var(--text); font-weight: 600; }
 .checker details summary { cursor: pointer; color: var(--text-2); font-size: 15px; }
 .checker details label { margin-top: 10px; font-weight: 500; }
 .checker .note { color: var(--muted); font-size: 14px; margin: 8px 0 0; max-width: 64ch; }
