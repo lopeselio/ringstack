@@ -1,0 +1,329 @@
+{
+  "version": 2,
+  "xark": "0.3.1",
+  "circuit": "release",
+  "inputs": [
+    {
+      "name": "program",
+      "visibility": "private",
+      "type": {
+        "ref": "Release"
+      }
+    },
+    {
+      "name": "public_hash",
+      "visibility": "public",
+      "type": "field"
+    }
+  ],
+  "types": {
+    "EscrowTerms": {
+      "struct": [
+        {
+          "name": "funder",
+          "type": {
+            "ref": "UtxoOwner"
+          }
+        },
+        {
+          "name": "escrow_address",
+          "type": "field"
+        },
+        {
+          "name": "payee",
+          "type": "field"
+        },
+        {
+          "name": "approver_a",
+          "type": "field"
+        },
+        {
+          "name": "approver_b",
+          "type": "field"
+        },
+        {
+          "name": "approver_c",
+          "type": "field"
+        },
+        {
+          "name": "threshold",
+          "type": {
+            "uint": 16
+          },
+          "packed": {
+            "offset": 0,
+            "bits": 16
+          }
+        },
+        {
+          "name": "tranche",
+          "type": {
+            "uint": 64
+          },
+          "packed": {
+            "offset": 16,
+            "bits": 64
+          }
+        },
+        {
+          "name": "deadline",
+          "type": {
+            "uint": 64
+          },
+          "packed": {
+            "offset": 80,
+            "bits": 64
+          }
+        }
+      ]
+    },
+    "Release": {
+      "struct": [
+        {
+          "name": "private",
+          "type": {
+            "ref": "ReleasePrivateInputs"
+          }
+        },
+        {
+          "name": "public",
+          "type": {
+            "ref": "ReleasePublicInputs"
+          }
+        }
+      ]
+    },
+    "ReleasePrivateInputs": {
+      "struct": [
+        {
+          "name": "tx_context",
+          "type": {
+            "ref": "TxContext"
+          }
+        },
+        {
+          "name": "escrow",
+          "type": {
+            "ref": "Utxo"
+          }
+        },
+        {
+          "name": "terms",
+          "type": {
+            "ref": "EscrowTerms"
+          }
+        },
+        {
+          "name": "payee",
+          "type": {
+            "ref": "ShieldedAddress"
+          }
+        },
+        {
+          "name": "escrow_owner",
+          "type": {
+            "ref": "ShieldedAddress"
+          }
+        }
+      ]
+    },
+    "ReleasePublicInputs": {
+      "struct": [
+        {
+          "name": "deadline",
+          "type": {
+            "uint": 64
+          }
+        },
+        {
+          "name": "funder_identity",
+          "type": "field"
+        },
+        {
+          "name": "signer_a",
+          "type": "field"
+        },
+        {
+          "name": "signer_b",
+          "type": "field"
+        },
+        {
+          "name": "signer_c",
+          "type": "field"
+        }
+      ]
+    },
+    "ShieldedAddress": {
+      "struct": [
+        {
+          "name": "owner",
+          "type": {
+            "ref": "UtxoOwner"
+          }
+        },
+        {
+          "name": "viewing_pubkey",
+          "type": {
+            "array": {
+              "of": {
+                "uint": 8
+              },
+              "len": 33
+            }
+          }
+        }
+      ]
+    },
+    "SigningPubkey": {
+      "struct": [
+        {
+          "name": "tag",
+          "type": {
+            "uint": 8
+          }
+        },
+        {
+          "name": "bytes",
+          "type": {
+            "array": {
+              "of": {
+                "uint": 8
+              },
+              "len": 32
+            }
+          }
+        }
+      ]
+    },
+    "TxContext": {
+      "struct": [
+        {
+          "name": "blinding_seed",
+          "type": "field"
+        },
+        {
+          "name": "output_tree_id",
+          "type": {
+            "uint": 16
+          },
+          "packed": {
+            "offset": 0,
+            "bits": 16
+          }
+        },
+        {
+          "name": "uses_output_tree_id",
+          "type": "bool",
+          "packed": {
+            "offset": 16,
+            "bits": 1
+          }
+        }
+      ]
+    },
+    "Utxo": {
+      "struct": [
+        {
+          "name": "domain",
+          "type": {
+            "uint": 16
+          }
+        },
+        {
+          "name": "owner",
+          "type": {
+            "ref": "UtxoOwner"
+          }
+        },
+        {
+          "name": "asset",
+          "type": {
+            "array": {
+              "of": {
+                "uint": 8
+              },
+              "len": 32
+            }
+          }
+        },
+        {
+          "name": "amount",
+          "type": {
+            "uint": 64
+          }
+        },
+        {
+          "name": "blinding",
+          "type": "field"
+        },
+        {
+          "name": "data_hash",
+          "type": "field"
+        },
+        {
+          "name": "ring_data_hash",
+          "type": "field"
+        },
+        {
+          "name": "ring_program_id",
+          "type": "field"
+        },
+        {
+          "name": "tree_id",
+          "type": {
+            "uint": 16
+          }
+        },
+        {
+          "name": "meta",
+          "type": {
+            "ref": "UtxoMeta"
+          }
+        }
+      ]
+    },
+    "UtxoMeta": {
+      "struct": [
+        {
+          "name": "nullifier",
+          "type": "field"
+        },
+        {
+          "name": "latest_tree_id",
+          "type": {
+            "uint": 16
+          },
+          "packed": {
+            "offset": 0,
+            "bits": 16
+          }
+        },
+        {
+          "name": "has_latest_tree_id",
+          "type": "bool",
+          "packed": {
+            "offset": 16,
+            "bits": 1
+          }
+        }
+      ]
+    },
+    "UtxoOwner": {
+      "struct": [
+        {
+          "name": "key",
+          "type": {
+            "ref": "SigningPubkey"
+          }
+        },
+        {
+          "name": "nullifier_pk",
+          "type": "field"
+        }
+      ]
+    }
+  },
+  "public_inputs": [
+    "public_hash"
+  ]
+}

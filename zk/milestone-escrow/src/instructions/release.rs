@@ -66,7 +66,9 @@ pub fn process_release_ix(accounts: &mut [AccountView], data: &[u8]) -> ProgramR
         public_inputs: release::PublicInputs {
             deadline,
             funder_identity,
-            signers,
+            signer_a: signers[0],
+            signer_b: signers[1],
+            signer_c: signers[2],
         },
         private_tx_hash,
         transfers: &[],
