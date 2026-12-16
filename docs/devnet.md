@@ -21,7 +21,7 @@ Everything in this repo runs on Solana devnet against Helius Privacy (zolana **0
    pnpm --filter @ringstack/payroll e2e     # batches, resume, audit bundle, per-payee proof
    ```
 
-CI runs the same three suites nightly and on demand (`.github/workflows/devnet.yml`), with secrets `API_KEY` and `DEVNET_FUNDER_KEYPAIR`.
+CI runs these suites nightly and on demand (`.github/workflows/devnet.yml`), with secrets `API_KEY` and `DEVNET_FUNDER_KEYPAIR`, along with paywall-demo, agent-mcp and, in a second job, the [ZK template](../zk/template) and [milestone escrow](../zk/milestone-escrow) e2e runs. That job builds their wasm provers with the 0.11 CLI from the committed keys, caching the CLI per release tag, and uses the deployed programs without redeploying them.
 
 ## How the client reaches devnet
 
@@ -55,7 +55,7 @@ The [milestone escrow](../zk/milestone-escrow) and the [ZK template](../zk/templ
 | checkout demo | manual | order → private payment → ringd webhook → order marked paid, in the browser |
 | verifier page | manual | devnet receipt opened with no API key; both outputs matched the chain |
 
-A full nightly pass (the five suites in `devnet.yml`) costs about **0.34 devnet SOL**: rent, fees and the test deposits left in the pool. Each suite ends with `returnFunds`, which sends what its throwaway wallets still hold publicly back to the funder; on 2026-12-16 that returned 0.56 SOL of the 0.9 a pass used to cost. A suite that fails part-way skips it, and those wallets keep their SOL.
+A full nightly pass (the five suites in `devnet.yml`) costs about **0.34 devnet SOL**, and the ZK template and escrow e2e runs after them about 0.03 more: rent, fees and the test deposits left in the pool. Each suite ends with `returnFunds`, which sends what its throwaway wallets still hold publicly back to the funder; on 2026-12-16 that returned 0.56 SOL of the 0.9 a pass used to cost. A suite that fails part-way skips it, and those wallets keep their SOL.
 
 ## Privacy limits
 
