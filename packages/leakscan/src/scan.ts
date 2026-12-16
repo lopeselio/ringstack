@@ -27,7 +27,12 @@ export function httpRpc(url: string, { retries = 5 }: { retries?: number } = {})
           await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
           continue;
         }
-        const body = (await res.json()) as { result?: T; error?: { message: string } };
+        const body = (await res.json()) as { result?: T; error?: { code?: number; message: string } };
+        // Some providers report rate limits in the body instead of the status.
+        if (body.error && (body.error.code === 429 || /too many requests/i.test(body.error.message)) && attempt < retries) {
+          await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+          continue;
+        }
         if (body.error) throw new Error(`${method}: ${body.error.message}`);
         return body.result as T;
       }
@@ -111,20 +116,40 @@ export async function scan(rpc: Rpc, opts: ScanOptions): Promise<ScanResult> {
 export async function addressHistory(
   rpc: Rpc,
   address: string,
-  { vault, limit = 200, concurrency = 4 }: { vault: string; limit?: number; concurrency?: number },
+  {
+    vault,
+    limit = 200,
+    concurrency = 4,
+    sinceTime,
+    stopWhen,
+  }: {
+    vault: string;
+    limit?: number;
+    concurrency?: number;
+    /** Skip transactions before this Unix time (their times come with the signature list, so they cost nothing). */
+    sinceTime?: number;
+    /** Stop fetching once this returns true for an event found (newest first). */
+    stopWhen?: (event: PoolEvent) => boolean;
+  },
 ): Promise<PoolEvent[]> {
   const page = await rpc.call<SignatureInfo[]>("getSignaturesForAddress", [address, { limit }]);
-  const signatures = page.filter((s) => s.err === null).map((s) => s.signature);
+  const signatures = page
+    .filter((s) => s.err === null && (sinceTime === undefined || s.blockTime === null || s.blockTime === undefined || s.blockTime >= sinceTime))
+    .map((s) => s.signature);
   const events: PoolEvent[] = [];
   let next = 0;
+  let stopped = false;
   const worker = async () => {
-    while (next < signatures.length) {
+    while (next < signatures.length && !stopped) {
       const tx = await rpc.call<ParsedTransaction | null>("getTransaction", [
         signatures[next++]!,
         { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "confirmed" },
       ]);
       const event = tx === null ? undefined : classify(tx, vault);
-      if (event !== undefined && event.address === address) events.push(event);
+      if (event !== undefined && event.address === address) {
+        events.push(event);
+        if (stopWhen?.(event)) stopped = true;
+      }
     }
   };
   await Promise.all(Array.from({ length: concurrency }, worker));
