@@ -78,7 +78,7 @@ To upgrade a deployed program to a larger binary, extend its account first; the 
 solana program extend <PROGRAM_ID> 10240 --keypair .devnet/funder.json -u devnet
 ```
 
-This repo's deployment is `BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG` (SBPF v3). It replaced `2XdkS7kQQcuCXQBhQv634B8PhDqFbpTPecHqMavwtMBR`, an SBPF v0 build that has since been closed. It was upgraded in place to the `spr-program` 0.11 build on 2026-12-17, and the e2e passed against it that day, most of the time spent waiting for the deadline. The [escrow desk](../../apps/escrow-desk) ran a create, a release built by the payee, a refused forged approval and a refund against it the same day.
+This repo's deployment is `BiobGLGZgkdMSAQi2dd1qybnYmMNGhxWSc9V63cJWkGG` (SBPF v3). It replaced `2XdkS7kQQcuCXQBhQv634B8PhDqFbpTPecHqMavwtMBR`, an SBPF v0 build that has since been closed. It was upgraded in place to the `spr-program` 0.11 build on 2026-12-17. The upgrade is not backward compatible: the terms changed layout and the verifying keys changed, so an escrow created by the earlier build can no longer be released or refunded. The desk's last such escrow was closed before the upgrade. Upgrade in place only when no escrows from the old build are open. The e2e passed against the new build that day, most of the time spent waiting for the deadline. The [escrow desk](../../apps/escrow-desk) ran a create, a release built by the payee, a refused forged approval and a refund against it the same day.
 
 ```
 an escrow that is already expired → refused onchain (9006)
