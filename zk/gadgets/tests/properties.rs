@@ -1,58 +1,37 @@
 //! Each gadget against a plain-Rust model of what it should accept, on random
-//! inputs. A case passes only when the native run *and* the R1CS alone agree
-//! with the model, so a check that holds natively but adds no constraint fails
-//! here even when every hand-written case missed it.
+//! inputs, run natively as circuit code. The compiled circuits of the
+//! programs built on these gadgets are checked in those programs' tests.
 
 use std::collections::HashSet;
 
 use proptest::prelude::*;
 use ringstack_zk_gadgets::{
     allowlist::{Allowlist, assert_allowed},
-    harness::agreement,
     threshold::assert_threshold,
     timelock::{is_before, is_unlocked},
 };
-use spr_program::{
-    CircuitError, ZkCircuit,
-    circuit::{Assert, Circuit, Field},
-    conversion::ProofInput,
-};
+use spr_program::{Field, checked, from_bytes};
 
 const N: usize = 5;
 const K: usize = 3;
 const DEPTH: usize = 4;
 
 /// Identities small enough to be field elements: a high byte under the
-/// modulus's, then the pool index.
-fn id(n: u8) -> [u8; 32] {
+/// modulus's, then the pool index. 0 is the empty slot.
+fn id(n: u8) -> Field {
     let mut bytes = [0u8; 32];
     if n != 0 {
         bytes[0] = 0x0f;
         bytes[31] = n;
     }
+    from_bytes(&bytes).expect("a field element")
+}
+
+fn id_bytes(n: u8) -> [u8; 32] {
+    let mut bytes = [0u8; 32];
+    bytes[0] = 0x0f;
+    bytes[31] = n;
     bytes
-}
-
-/// Both the native run and the R1CS must reach `expected`; a rejection must
-/// leave the R1CS generated and unsatisfied.
-fn agrees<P: ZkCircuit>(inputs: &P, expected: bool) -> Result<(), TestCaseError> {
-    agreement(inputs, expected).map_err(TestCaseError::fail)
-}
-
-#[derive(Clone, Copy, Debug, ProofInput)]
-struct Approve {
-    approvers: [[u8; 32]; N],
-    threshold: u16,
-    signers: [[u8; 32]; K],
-    count: u16,
-}
-
-impl Circuit for ApproveCircuit {
-    type Output = ();
-    fn circuit(&self) -> Result<(), CircuitError> {
-        let count = assert_threshold(&self.approvers, &self.threshold, &self.signers)?;
-        count.assert_equal(&self.count, "the count is reported")
-    }
 }
 
 /// The model: M is not zero, every signer is an approver or empty, no signer
@@ -69,26 +48,6 @@ fn threshold_model(approvers: &[u8], threshold: u16, signers: &[u8]) -> (bool, u
     (ok, count)
 }
 
-#[derive(Clone, Copy, Debug, ProofInput)]
-struct Member {
-    identity: [u8; 32],
-    index: u32,
-    siblings: [Field; DEPTH],
-    root: Field,
-}
-
-impl Circuit for MemberCircuit {
-    type Output = ();
-    fn circuit(&self) -> Result<(), CircuitError> {
-        assert_allowed(
-            &self.identity,
-            &self.index.var(),
-            &self.siblings,
-            &self.root,
-        )
-    }
-}
-
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(160))]
 
@@ -101,13 +60,13 @@ proptest! {
         signers in prop::array::uniform3(0u8..8),
     ) {
         let (ok, count) = threshold_model(&approvers, threshold, &signers);
-        let inputs = Approve {
-            approvers: approvers.map(id),
-            threshold,
-            signers: signers.map(id),
-            count,
-        };
-        agrees(&inputs, ok)?;
+        let result = checked(|| {
+            Ok(assert_threshold::<N, K>(&approvers.map(id), threshold, &signers.map(id)))
+        });
+        prop_assert_eq!(result.is_ok(), ok);
+        if ok {
+            prop_assert_eq!(result.unwrap(), count);
+        }
     }
 
     /// Up to 16 members of a 16-leaf tree; the prover claims some identity at
@@ -116,14 +75,14 @@ proptest! {
     fn allowlist_accepts_exactly_the_member_at_its_index(
         members in prop::collection::vec(1u8..40, 1..=16),
         claimed in 1u8..40,
-        index in 0u32..24,
+        index in 0u64..24,
         pick_member in any::<bool>(),
     ) {
-        let identities: Vec<[u8; 32]> = members.iter().map(|&m| id(m)).collect();
+        let identities: Vec<[u8; 32]> = members.iter().map(|&m| id_bytes(m)).collect();
         let list = Allowlist::<DEPTH>::new(&identities).expect("tree");
         // Half the cases claim whoever is really at a valid index.
         let (identity, index) = if pick_member {
-            let i = index % members.len() as u32;
+            let i = index % members.len() as u64;
             (members[i as usize], i)
         } else {
             (claimed, index)
@@ -131,8 +90,8 @@ proptest! {
         let ok = (index as usize) < members.len() && members[index as usize] == identity;
         // A path for an index past the tree does not exist; reuse its low bits.
         let path = list.path(index % (1 << DEPTH)).expect("path");
-        let inputs = Member { identity: id(identity), index, siblings: path.siblings, root: list.root() };
-        agrees(&inputs, ok)?;
+        let result = checked(|| assert_allowed(id(identity), index, &path.siblings, list.root()));
+        prop_assert_eq!(result.is_ok(), ok);
     }
 
     /// Clocks within a few seconds of the deadline, where an off-by-one lives,

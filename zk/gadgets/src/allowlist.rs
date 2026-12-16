@@ -8,54 +8,54 @@
 //!
 //! The root is what a program or a UTXO term commits to. The prover supplies
 //! the member's index and the sibling hashes along its path; the circuit
-//! recomputes the root. The index is range-checked to `DEPTH` bits, so a path
-//! cannot be longer than the tree.
+//! recomputes the root. The index is required to fit in `DEPTH` bits, so a
+//! path cannot be longer than the tree.
 //!
-//! [`Allowlist`] builds the same tree natively, with the same `poseidon`
-//! gadget evaluated on constants, so the client's roots and paths match the
-//! circuit's by construction.
+//! [`Allowlist`] builds the same tree natively with the same functions, so the
+//! client's roots and paths match the circuit's by construction.
 
-use spr_program::{
-    CircuitError,
-    circuit::{Assert, CircuitVar, Field, constant, poseidon, value},
-    conversion::field,
-};
-
-pub const NOT_ALLOWED: &str = "the address is not on the allowlist";
+use spr_program::{CircuitError, Field, from_bytes, poseidon, require, require_eq};
 
 /// The leaf a member's identity occupies.
-#[track_caller]
-pub fn leaf(identity: &CircuitVar) -> Result<CircuitVar, CircuitError> {
-    poseidon(core::slice::from_ref(identity))
+pub fn leaf(identity: Field) -> Result<Field, CircuitError> {
+    poseidon(&[identity])
 }
 
 /// The root of the tree a `leaf` at `index` belongs to, given its siblings
-/// from the bottom up. Refuses an index that does not fit in `DEPTH` bits.
-#[track_caller]
+/// from the bottom up. Requires `index` to fit in `DEPTH` bits.
 pub fn root<const DEPTH: usize>(
-    leaf: &CircuitVar,
-    index: &CircuitVar,
-    siblings: &[CircuitVar; DEPTH],
-) -> Result<CircuitVar, CircuitError> {
-    let bits = index.to_bits_le::<DEPTH>()?;
-    let mut node = leaf.clone();
-    for (is_right, sibling) in bits.iter().zip(siblings) {
-        let left = is_right.select(sibling, &node);
-        let right = is_right.select(&node, sibling);
+    leaf: Field,
+    index: u64,
+    siblings: &[Field; DEPTH],
+) -> Result<Field, CircuitError> {
+    const { assert!(DEPTH >= 1 && DEPTH <= 32, "an allowlist has 1 to 32 levels") };
+    // The index is inside the tree.
+    require(index >> DEPTH == 0);
+    let mut node = leaf;
+    for (level, sibling) in siblings.iter().enumerate() {
+        let is_right = (index >> level) & 1 == 1;
+        let (left, right) = if is_right {
+            (*sibling, node)
+        } else {
+            (node, *sibling)
+        };
         node = poseidon(&[left, right])?;
     }
     Ok(node)
 }
 
-/// Asserts that `identity` is the member at `index` of the tree with `root`.
-#[track_caller]
+/// Requires `identity` to be the member at `index` of the tree with
+/// `expected_root`.
 pub fn assert_allowed<const DEPTH: usize>(
-    identity: &CircuitVar,
-    index: &CircuitVar,
-    siblings: &[CircuitVar; DEPTH],
-    expected_root: &CircuitVar,
+    identity: Field,
+    index: u64,
+    siblings: &[Field; DEPTH],
+    expected_root: Field,
 ) -> Result<(), CircuitError> {
-    root(&leaf(identity)?, index, siblings)?.assert_equal(expected_root, NOT_ALLOWED)
+    let root = root(leaf(identity)?, index, siblings)?;
+    // The address is on the allowlist.
+    require_eq(root, expected_root);
+    Ok(())
 }
 
 /// The tree, built natively for the client.
@@ -66,32 +66,31 @@ pub struct Allowlist<const DEPTH: usize> {
 }
 
 /// What the prover passes for one member.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct MemberPath<const DEPTH: usize> {
-    pub index: u32,
+    pub index: u64,
     pub siblings: [Field; DEPTH],
 }
 
 impl<const DEPTH: usize> Allowlist<DEPTH> {
     /// Builds the tree over 32-byte identities, in order. Refuses more members
     /// than leaves, and an identity that is not a field element.
-    pub fn new(identities: &[[u8; 32]]) -> Result<Self, CircuitError> {
+    pub fn new(identities: &[[u8; 32]]) -> Result<Self, AllowlistError> {
         const { assert!(DEPTH >= 1 && DEPTH <= 32, "an allowlist has 1 to 32 levels") };
         if identities.len() > 1usize << DEPTH {
-            return Err(CircuitError::rule_broken(
-                "the allowlist has more members than leaves",
-            ));
+            return Err(AllowlistError::TooManyMembers);
         }
-        let mut leaves = vec![Field::from(0u64); 1 << DEPTH];
+        let mut leaves = vec![Field::zero(); 1 << DEPTH];
         for (slot, identity) in leaves.iter_mut().zip(identities) {
-            *slot = native_hash(&[field(identity, "an allowlist identity")?])?;
+            let identity = from_bytes(identity).map_err(|_| AllowlistError::NotAFieldElement)?;
+            *slot = leaf(identity)?;
         }
         let mut levels = vec![leaves];
         for _ in 0..DEPTH {
             let below = levels.last().expect("a level");
             let level = below
                 .chunks(2)
-                .map(native_hash)
+                .map(poseidon)
                 .collect::<Result<Vec<_>, _>>()?;
             levels.push(level);
         }
@@ -103,7 +102,7 @@ impl<const DEPTH: usize> Allowlist<DEPTH> {
     }
 
     /// The path for the member at `index`.
-    pub fn path(&self, index: u32) -> Option<MemberPath<DEPTH>> {
+    pub fn path(&self, index: u64) -> Option<MemberPath<DEPTH>> {
         let mut position = usize::try_from(index).ok()?;
         if position >= self.levels[0].len() {
             return None;
@@ -117,8 +116,15 @@ impl<const DEPTH: usize> Allowlist<DEPTH> {
     }
 }
 
-/// Poseidon on native values: the circuit gadget evaluated on constants.
-fn native_hash(inputs: &[Field]) -> Result<Field, CircuitError> {
-    let vars: Vec<CircuitVar> = inputs.iter().map(|&f| constant(f)).collect();
-    value(&poseidon(&vars)?)
+#[derive(Debug, PartialEq, Eq)]
+pub enum AllowlistError {
+    TooManyMembers,
+    NotAFieldElement,
+    Hash(CircuitError),
+}
+
+impl From<CircuitError> for AllowlistError {
+    fn from(error: CircuitError) -> Self {
+        Self::Hash(error)
+    }
 }
