@@ -98,7 +98,9 @@ jobs:
         with:
           workspaces: zk
       # The CLI reuses the committed keys it finds in target/zk/<crate>/ while
-      # the circuits are unchanged, and --check fails if they don't match.
+      # the circuits are unchanged. If it decides otherwise it writes new keys
+      # and verifier modules, which would no longer match the deployed
+      # programs, so fail on any change to them.
       - name: Build the wasm provers
         working-directory: zk
         run: |
@@ -107,7 +109,14 @@ jobs:
           cp -r milestone-escrow/keys/create milestone-escrow/keys/release milestone-escrow/keys/refund target/zk/milestone-escrow/
           for crate in zk-template milestone-escrow; do
             zolana build-zk-program -p "$crate" --single-threaded --wasm-target nodejs --skip-sbf
-            zolana build-zk-program -p "$crate" --check
+          done
+          git diff --exit-code -- template/src/verifier milestone-escrow/src/verifier
+          for dir in template/keys/lock:zk-template/lock template/keys/release:zk-template/release \
+            milestone-escrow/keys/create:milestone-escrow/create milestone-escrow/keys/release:milestone-escrow/release \
+            milestone-escrow/keys/refund:milestone-escrow/refund; do
+            for file in circuit.xbc pk.bin vk.bin; do
+              cmp "${dir%%:*}/$file" "target/zk/${dir#*:}/$file"
+            done
           done
       - name: Write funder keypair
         env:
