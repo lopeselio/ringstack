@@ -4,6 +4,8 @@ The [milestone escrow](../../zk/milestone-escrow) as a web app: lock funds for a
 
 One page plays every party: a funder (Northwind Grants), a payee (Kestrel Studio) and three approvers (Maya, Theo and Iris). Their keys sit in one local folder for the demo; in real use each holds their own, and only the escrow's viewing key is shared.
 
+> **Not working on devnet since 2026-12-16.** Devnet's pool now requires the prover's attestation on every proof, and this program can't pass one through until upstream publishes an `spr-program` release that carries it. See [the SDK 0.10 cutover](../../docs/devnet.md#sdk-010-cutover-2026-12-16).
+
 ## What you can do
 
 - **Lock funds in escrow**: an amount, a size per milestone, how many of the 3 approvers must sign (M of 3), and a deadline in minutes. The terms are committed inside one private UTXO.

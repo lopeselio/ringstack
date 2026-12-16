@@ -12,6 +12,8 @@ A funder locks a private balance for a payee. Each release pays one tranche when
 
 A release re-creates the remainder under the same terms, so the escrow lives in one UTXO until the refund closes it. Releases (and creates) run while `now <= deadline`, the refund once `now > deadline`, so every second belongs to exactly one side; a unit test checks the two program checks are complements.
 
+> **Not working on devnet since 2026-12-16.** Devnet's pool now requires the prover's attestation on every proof, and this program can't pass one through until upstream publishes an `spr-program` release that carries it. See [the SDK 0.10 cutover](../../docs/devnet.md#sdk-010-cutover-2026-12-16).
+
 ## Who can see and release the escrow
 
 The escrow UTXO is encrypted to its own viewing key, generated for that escrow. The funder shares it with the payee over any channel, so either can find the escrow and build a release: approvers only sign. A funder who stops cooperating cannot block releases, and the payee can check the committed terms before work starts. The key decrypts only this escrow's UTXOs and spends nothing; spending still needs the approvers' signatures or, after the deadline, the funder's.

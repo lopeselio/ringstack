@@ -4,6 +4,8 @@ A starting point for an SPP ZK program on upstream's circuit DSL ([`spr-program`
 
 The example program is a timelocked vault. A creator locks shielded tokens in a UTXO owned by a per-creator PDA. After the unlock time, the creator releases them back. It is adapted from upstream's `sdk-tests/timelock-escrow` (helius-labs/zolana, Apache-2.0) to build outside upstream's workspace on the published crates, and its release instruction checks the clock with [`ringstack-zk-gadgets`](../gadgets)' `timelock::is_unlocked`.
 
+> **Not working on devnet since 2026-12-16.** Devnet's pool now requires the prover's attestation on every proof, and this program can't pass one through until upstream publishes an `spr-program` release that carries it. See [the SDK 0.10 cutover](../../docs/devnet.md#sdk-010-cutover-2026-12-16).
+
 ## How a call works
 
 1. The client builds the program transaction with the circuits compiled to wasm (`lockTransaction`), and proves it locally with the committed proving key.
